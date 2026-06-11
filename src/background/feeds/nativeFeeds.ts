@@ -124,3 +124,68 @@ export const DW_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://rss.dw.com/rdf/rss-en-all',
   world: 'https://rss.dw.com/rdf/rss-en-eu',
 };
+
+/** NPR topic-id feeds (feeds.npr.org/<id>/rss.xml) — all verified live 2026-06. */
+export const NPR_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://feeds.npr.org/1001/rss.xml',
+  world: 'https://feeds.npr.org/1004/rss.xml',
+  business: 'https://feeds.npr.org/1006/rss.xml',
+  politics: 'https://feeds.npr.org/1014/rss.xml',
+  tech: 'https://feeds.npr.org/1019/rss.xml',
+};
+
+/** Politico is politics-only; www.politico.com/rss/* returns 403 — use rss host. */
+export const POLITICO_CATEGORY: Partial<Record<Category, string>> = {
+  politics: 'https://rss.politico.com/politics-news.xml',
+};
+
+/** CNBC combinedcms ids: 100003114 top, 19854910 tech, 10001147 business. */
+export const CNBC_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114',
+  tech: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910',
+  business: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147',
+};
+
+export const ESPN_CATEGORY: Partial<Record<Category, string>> = {
+  sports: 'https://www.espn.com/espn/rss/news',
+};
+
+/**
+ * The National (UAE, Arc Publishing outbound feeds). Only `top` and `business`
+ * return items; uae/world category feeds respond 200 with zero entries — omitted.
+ */
+export const NATIONAL_AE_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.thenationalnews.com/arc/outboundfeeds/rss/?outputType=xml',
+  business: 'https://www.thenationalnews.com/arc/outboundfeeds/rss/category/business/?outputType=xml',
+};
+
+/** Arabian Business (UAE) is a business publication — business category only. */
+export const ARABIAN_BUSINESS_CATEGORY: Partial<Record<Category, string>> = {
+  business: 'https://www.arabianbusiness.com/feed',
+};
+
+/** LiveMint section feeds; politics/sports have no stable native feed. */
+export const LIVEMINT_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.livemint.com/rss/news',
+  business: 'https://www.livemint.com/rss/markets',
+  tech: 'https://www.livemint.com/rss/technology',
+};
+
+/** Scroll.in publishes one firehose feed via FeedBurner — top only. */
+export const SCROLL_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://feeds.feedburner.com/ScrollinArticles.rss',
+};
+
+/** Tech verticals — single-topic publishers, mapped to `tech` only. */
+export const TECHCRUNCH_CATEGORY: Partial<Record<Category, string>> = {
+  tech: 'https://techcrunch.com/feed/',
+};
+export const VERGE_CATEGORY: Partial<Record<Category, string>> = {
+  tech: 'https://www.theverge.com/rss/index.xml',
+};
+export const ARSTECHNICA_CATEGORY: Partial<Record<Category, string>> = {
+  tech: 'https://feeds.arstechnica.com/arstechnica/index',
+};
+export const HACKERNEWS_CATEGORY: Partial<Record<Category, string>> = {
+  tech: 'https://hnrss.org/frontpage',
+};

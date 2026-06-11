@@ -1,29 +1,51 @@
 import type { Preferences, ProviderPublic, ProviderSettings } from '../../shared/contracts';
 import { DEFAULT_PREFS } from '../../shared/contracts';
 import { log } from '../logger';
-import { local, readRaw, removeKey, withSerializedWrite, writeRaw } from './area';
+import { local, readRaw, removeKey, session, withSerializedWrite, writeRaw } from './area';
 import { decryptString, encryptString } from './crypto';
 import { preferencesSchema, storedProviderSchema } from './schemas';
 
 const PROVIDER_KEY = '__signalx_provider_v1';
 const PREFS_KEY = '__signalx_prefs_v1';
 
+/**
+ * Read the stored provider record from whichever area holds it. Persistent
+ * (storage.local) wins; session-mode records live in storage.session and
+ * vanish when the browser exits — that absence reads as "no provider", which
+ * is exactly the promised behaviour of session-only keys.
+ */
+async function readStoredProvider(): Promise<{
+  area: ReturnType<typeof local>;
+  raw: unknown;
+} | null> {
+  const fromLocal = await readRaw(local(), PROVIDER_KEY);
+  if (fromLocal !== undefined) return { area: local(), raw: fromLocal };
+  const fromSession = await readRaw(session(), PROVIDER_KEY);
+  if (fromSession !== undefined) return { area: session(), raw: fromSession };
+  return null;
+}
+
 /** Read decrypted provider settings, or null if unset/corrupt. Never logs the key. */
 export async function getProvider(): Promise<ProviderSettings | null> {
-  const raw = await readRaw(local(), PROVIDER_KEY);
-  if (raw === undefined) return null;
-  const parsed = storedProviderSchema.safeParse(raw);
+  const stored = await readStoredProvider();
+  if (!stored) return null;
+  const parsed = storedProviderSchema.safeParse(stored.raw);
   if (!parsed.success) {
     log.warn('provider settings corrupt; clearing');
-    await removeKey(local(), PROVIDER_KEY);
+    await removeKey(stored.area, PROVIDER_KEY);
     return null;
   }
   try {
     const apiKey = await decryptString(parsed.data.apiKey);
-    return { provider: parsed.data.provider, apiKey, model: parsed.data.model };
+    return {
+      provider: parsed.data.provider,
+      apiKey,
+      model: parsed.data.model,
+      keyStorage: parsed.data.keyStorage ?? 'persistent',
+    };
   } catch {
     log.warn('provider key decrypt failed; clearing');
-    await removeKey(local(), PROVIDER_KEY);
+    await removeKey(stored.area, PROVIDER_KEY);
     return null;
   }
 }
@@ -33,11 +55,16 @@ export async function getProvider(): Promise<ProviderSettings | null> {
  * decrypting. Returns null if unset or corrupt.
  */
 export async function getProviderPublic(): Promise<ProviderPublic | null> {
-  const raw = await readRaw(local(), PROVIDER_KEY);
-  if (raw === undefined) return null;
-  const parsed = storedProviderSchema.safeParse(raw);
+  const stored = await readStoredProvider();
+  if (!stored) return null;
+  const parsed = storedProviderSchema.safeParse(stored.raw);
   if (!parsed.success) return null;
-  return { provider: parsed.data.provider, model: parsed.data.model, hasKey: true };
+  return {
+    provider: parsed.data.provider,
+    model: parsed.data.model,
+    hasKey: true,
+    keyStorage: parsed.data.keyStorage ?? 'persistent',
+  };
 }
 
 /**
@@ -50,17 +77,25 @@ export async function getProviderPublic(): Promise<ProviderPublic | null> {
 export async function setProvider(settings: ProviderSettings): Promise<void> {
   await withSerializedWrite(PROVIDER_KEY, async () => {
     let plain = settings.apiKey;
-    if (!plain) {
+    // Ollama is local and keyless: an empty key is its normal state, not a
+    // "keep existing" sentinel.
+    if (!plain && settings.provider !== 'ollama') {
       const existing = await getProvider();
       if (!existing || existing.provider !== settings.provider) return; // nothing to preserve
       plain = existing.apiKey;
     }
+    const keyStorage = settings.keyStorage ?? 'persistent';
     const apiKey = await encryptString(plain);
-    await writeRaw(local(), PROVIDER_KEY, {
-      provider: settings.provider,
-      apiKey,
-      model: settings.model,
-    });
+    const record = { provider: settings.provider, apiKey, model: settings.model, keyStorage };
+    // Write to the chosen area and clear the other so a stale persistent copy
+    // can't outlive a switch to session-only mode (and vice versa).
+    if (keyStorage === 'session') {
+      await writeRaw(session(), PROVIDER_KEY, record);
+      await removeKey(local(), PROVIDER_KEY);
+    } else {
+      await writeRaw(local(), PROVIDER_KEY, record);
+      await removeKey(session(), PROVIDER_KEY);
+    }
   });
 }
 

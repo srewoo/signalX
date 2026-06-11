@@ -4,6 +4,7 @@ import { internal } from './result';
 import { requestSchema } from './requestSchema';
 import { route } from './router';
 import { attachStreamPort } from './stream';
+import { DIGEST_ALARM, openPanelFromNotification, runDigest, syncDigestAlarm } from './digest';
 import { log } from './logger';
 
 const PANEL_PATH = 'src/panel/panel.html';
@@ -21,6 +22,25 @@ chrome.runtime.onInstalled.addListener(() => {
       });
     }
   })();
+  void syncDigestAlarm();
+});
+
+// Re-arm the digest alarm on browser startup (alarms persist, but re-syncing
+// also handles prefs changed while the alarm API was unavailable).
+chrome.runtime.onStartup.addListener(() => {
+  void syncDigestAlarm();
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name !== DIGEST_ALARM) return;
+  void runDigest().catch((e: unknown) => {
+    log.error('digest run crashed', { reason: e instanceof Error ? e.name : 'unknown' });
+  });
+});
+
+chrome.notifications.onClicked.addListener((id) => {
+  if (id !== DIGEST_ALARM) return;
+  void openPanelFromNotification();
 });
 
 // Open the side panel for the clicked tab only (per-tab, never global).
@@ -44,6 +64,15 @@ chrome.action.onClicked.addListener((tab) => {
 // Typed request router. Always responds with a Result<T>; never throws across
 // the boundary. Returns true to keep the message channel open for the async reply.
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {
+  // Extraction traffic is addressed to the offscreen document; both contexts
+  // receive every runtime broadcast, so the worker must not answer it.
+  if (
+    typeof message === 'object' &&
+    message !== null &&
+    (message as Record<string, unknown>).target === 'signalx-offscreen'
+  ) {
+    return false;
+  }
   void (async () => {
     const parsed = requestSchema.safeParse(message);
     if (!parsed.success) {

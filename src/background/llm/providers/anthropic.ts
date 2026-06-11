@@ -26,6 +26,8 @@ export const anthropicClient: ProviderClient = {
         }),
       async (res) => {
         let text = '';
+        let inputTokens = 0;
+        let outputTokens = 0;
         await readSse(
           res,
           (data) => {
@@ -34,10 +36,20 @@ export const anthropicClient: ProviderClient = {
               const evt = JSON.parse(data) as {
                 type?: string;
                 delta?: { type?: string; text?: string };
+                message?: { usage?: { input_tokens?: number } };
+                usage?: { output_tokens?: number };
               };
               if (evt.type === 'content_block_delta' && evt.delta?.text) {
                 text += evt.delta.text;
                 onDelta(evt.delta.text);
+              }
+              // Real usage: input_tokens arrives on message_start, the final
+              // output_tokens count on message_delta.
+              if (evt.type === 'message_start' && evt.message?.usage?.input_tokens) {
+                inputTokens = evt.message.usage.input_tokens;
+              }
+              if (evt.type === 'message_delta' && evt.usage?.output_tokens) {
+                outputTokens = evt.usage.output_tokens;
               }
             } catch {
               /* ignore malformed SSE chunk */
@@ -45,7 +57,10 @@ export const anthropicClient: ProviderClient = {
           },
           opts.signal,
         );
-        return text;
+        return {
+          text,
+          ...(inputTokens > 0 || outputTokens > 0 ? { usage: { inputTokens, outputTokens } } : {}),
+        };
       },
     );
   },

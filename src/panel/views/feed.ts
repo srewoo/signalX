@@ -15,7 +15,7 @@ import { COUNTRIES, CATEGORIES, country } from '../lib/catalog';
 import { relativeTime } from '../lib/time';
 import { send } from '../lib/messaging';
 import { navigate, navEpoch, type AppContext } from '../router';
-import type { CountryCode, StoryCluster } from '../../shared/contracts';
+import type { CountryCode, Preferences, StoryCluster } from '../../shared/contracts';
 
 // Bumped on every feed (re)load. A category/country switch re-enters load()
 // without a navigation, so two loads can be in flight at once; the stale one
@@ -93,24 +93,27 @@ async function load(content: HTMLElement, ctx: AppContext): Promise<void> {
   const e = navEpoch();
   render(content, trendingSection([]), skelCards(3));
 
-  const [feedRes, trendingRes] = await Promise.all([
+  const [feedRes, trendingRes, prefsRes] = await Promise.all([
     send({ type: 'feed/get', country: ctx.country, category: ctx.category }),
     send({ type: 'feed/trending', country: ctx.country }),
+    send({ type: 'settings/getPrefs' }),
   ]);
 
   // A newer load (category/country switch) or a navigation superseded this one.
   if (token !== feedSeq || navEpoch() !== e) return;
 
   const topics = trendingRes.ok ? trendingRes.value.topics : [];
+  const prefs = prefsRes.ok ? prefsRes.value : null;
 
   if (!feedRes.ok) {
-    render(content, trendingSection(topics), errorCard(feedRes.error, { onRetry: () => void load(content, ctx) }));
+    render(content, followingSection(prefs), trendingSection(topics), errorCard(feedRes.error, { onRetry: () => void load(content, ctx) }));
     return;
   }
 
   const { clusters, fetchedAt, fromCache } = feedRes.value;
   render(
     content,
+    followingSection(prefs),
     trendingSection(topics),
     fromCache ? errorCard({ code: 'OFFLINE', message: `Showing cached headlines from ${relativeTime(fetchedAt)}. We'll refresh automatically when you're back online.` }, { onRetry: () => void load(content, ctx) }) : null,
     countryHeader(ctx, content, fetchedAt, fromCache),
@@ -135,6 +138,18 @@ function trendingSection(topics: readonly string[]): HTMLElement {
   return el('div', {}, [
     el('div', { class: 'section-h' }, ['Trending topics']),
     el('div', { class: 'chips inline' }, chips.length > 0 ? chips : [el('span', { class: 'hint' }, ['No trending topics right now.'])]),
+  ]);
+}
+
+/** Followed-topic chips (tap → search). Hidden while nothing is followed. */
+function followingSection(prefs: Preferences | null): HTMLElement | null {
+  if (!prefs || prefs.followedTopics.length === 0) return null;
+  const chips = prefs.followedTopics.map((t) =>
+    el('button', { class: 'topic-chip', onClick: () => navigate({ view: 'search', query: t }) }, [`★ ${t}`]),
+  );
+  return el('div', {}, [
+    el('div', { class: 'section-h' }, ['Following']),
+    el('div', { class: 'chips inline' }, chips),
   ]);
 }
 

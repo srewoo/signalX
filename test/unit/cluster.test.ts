@@ -166,3 +166,59 @@ describe('clusterArticles', () => {
     expect(out[0]!.articles).toHaveLength(2);
   });
 });
+
+import { clusterArticles as clusterAgglomerative } from '../../src/background/feeds/cluster';
+
+function art(id: string, title: string, hoursAgo: number): Article {
+  return {
+    id,
+    title,
+    url: `https://example.com/${id}`,
+    sourceId: 's',
+    sourceName: 'S',
+    publishedAt: new Date(Date.UTC(2026, 5, 10, 12 - hoursAgo)).toISOString(),
+  };
+}
+
+describe('clusterArticles single-linkage', () => {
+  it('should cluster a transitive chain A~B~C even when A and C are dissimilar', () => {
+    // Jaccard(a,b) = 4/8 = 0.5, Jaccard(b,c) = 4/7 = 0.57, Jaccard(a,c) = 2/9 = 0.22.
+    // Head-only matching left c out (c vs a < threshold); single linkage joins via b.
+    const a = art('a', 'solar energy investment plan announced delhi', 0);
+    const b = art('b', 'solar energy investment plan cabinet nod', 1);
+    const c = art('c', 'cabinet nod investment plan welcomed', 2);
+    const clusters = clusterAgglomerative([a, b, c]);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0]?.articles).toHaveLength(3);
+  });
+
+  it('should merge two existing groups when a later article bridges them', () => {
+    // x, y dissimilar (Jaccard 0). bridge is OLDEST so it is processed last,
+    // after x and y are already separate groups: Jaccard(bridge,x) =
+    // Jaccard(bridge,y) = 3/6 = 0.5 - it must merge both groups into one.
+    const x = art('x', 'Apple Vision headset', 0);
+    const y = art('y', 'Samsung Galaxy foldable', 1);
+    const bridge = art('z', 'Apple Vision headset Samsung Galaxy foldable', 5);
+    const clusters = clusterAgglomerative([x, y, bridge]);
+    const sizes = clusters.map((c) => c.articles.length).sort();
+    expect(sizes).toEqual([3]);
+  });
+
+  it('should keep dissimilar articles in separate clusters', () => {
+    const a = art('p', 'cricket world cup final reaches thrilling climax mumbai', 0);
+    const b = art('q', 'central bank raises interest rates quarter point', 1);
+    expect(clusterAgglomerative([a, b])).toHaveLength(2);
+  });
+
+  it('should be deterministic across repeated runs', () => {
+    const arts = [
+      art('1', 'storm batters coastal towns thousands evacuated', 0),
+      art('2', 'coastal towns evacuated thousands storm damage', 5),
+      art('3', 'parliament passes budget bill late night vote', 2),
+      art('4', 'budget bill passes parliament after late vote', 6),
+    ];
+    const r1 = clusterAgglomerative(arts).map((c) => c.id);
+    const r2 = clusterAgglomerative(arts).map((c) => c.id);
+    expect(r1).toEqual(r2);
+  });
+});

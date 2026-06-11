@@ -108,6 +108,13 @@ const SPECS: Record<AppError['code'], Spec> = {
     body: (e) => e.message,
     buttons: (a) => compact(btn('Retry', a.onRetry, false)),
   },
+  BUDGET_EXCEEDED: {
+    tone: 'err-amber',
+    glyph: 'credit-card',
+    title: 'Monthly AI budget reached',
+    body: (e) => e.message,
+    buttons: (a) => compact(btn('Open Settings', a.onUpdateKey, true)),
+  },
 };
 
 export function errorCard(error: AppError, actions: ErrorActions = {}): HTMLElement {

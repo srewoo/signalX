@@ -24,7 +24,7 @@ describe('getPrefs / setPrefs', () => {
 
   it('should round-trip valid preferences through set then get', async () => {
     const { getPrefs, setPrefs } = await load();
-    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark' };
+    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark', monthlyBudgetUsd: 0, summaryLanguage: 'auto', followedTopics: [], digestEnabled: false };
     await setPrefs(prefs);
     expect(await getPrefs()).toEqual(prefs);
   });
@@ -56,7 +56,7 @@ describe('getProvider / setProvider', () => {
     const settings: ProviderSettings = { provider: 'openai', apiKey: 'sk-secret-key', model: 'gpt-4o-mini' };
     await setProvider(settings);
     const got = await getProvider();
-    expect(got).toEqual(settings);
+    expect(got).toEqual({ ...settings, keyStorage: 'persistent' });
   });
 
   it('should never store the api key in plaintext', async () => {
@@ -85,7 +85,7 @@ describe('getProviderPublic', () => {
     const { setProvider, getProviderPublic } = await load();
     await setProvider({ provider: 'openai', apiKey: 'sk-secret', model: 'gpt-4o-mini' });
     const pub = await getProviderPublic();
-    expect(pub).toEqual({ provider: 'openai', model: 'gpt-4o-mini', hasKey: true });
+    expect(pub).toEqual({ provider: 'openai', model: 'gpt-4o-mini', hasKey: true, keyStorage: 'persistent' });
     expect(JSON.stringify(pub)).not.toContain('sk-secret');
   });
 
@@ -102,7 +102,7 @@ describe('setProvider key preservation (masked UI)', () => {
     // Model-only update from the masked UI (no key sent).
     await setProvider({ provider: 'openai', apiKey: '', model: 'gpt-4o' });
     const got = await getProvider();
-    expect(got).toEqual({ provider: 'openai', apiKey: 'sk-keep', model: 'gpt-4o' });
+    expect(got).toEqual({ provider: 'openai', apiKey: 'sk-keep', model: 'gpt-4o', keyStorage: 'persistent' });
   });
 
   it('should be a no-op when apiKey is empty and no key is stored for that provider', async () => {
@@ -112,5 +112,30 @@ describe('setProvider key preservation (masked UI)', () => {
     await setProvider({ provider: 'anthropic', apiKey: '', model: 'claude' });
     const got = await getProvider();
     expect(got?.provider).toBe('openai'); // unchanged
+  });
+});
+
+describe('session-only key storage', () => {
+  it('should store the key in storage.session and clear storage.local when keyStorage is session', async () => {
+    const fake = installChromeMock();
+    vi.resetModules();
+    vi.stubGlobal('chrome', fake);
+    const { setProvider, getProvider } = await load();
+    await setProvider({ provider: 'openai', apiKey: 'sk-persist', model: 'm1' });
+    await setProvider({ provider: 'openai', apiKey: 'sk-session', model: 'm1', keyStorage: 'session' });
+    expect(fake.storage.local.store.has('__signalx_provider_v1')).toBe(false);
+    expect(fake.storage.session.store.has('__signalx_provider_v1')).toBe(true);
+    const got = await getProvider();
+    expect(got?.apiKey).toBe('sk-session');
+    expect(got?.keyStorage).toBe('session');
+  });
+
+  it('should save ollama with an empty key instead of treating it as keep-existing', async () => {
+    const { setProvider, getProvider, getProviderPublic } = await load();
+    await setProvider({ provider: 'ollama', apiKey: '', model: 'llama3.2' });
+    const got = await getProvider();
+    expect(got?.provider).toBe('ollama');
+    expect(got?.apiKey).toBe('');
+    expect((await getProviderPublic())?.hasKey).toBe(true);
   });
 });

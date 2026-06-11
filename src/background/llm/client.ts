@@ -1,7 +1,7 @@
 import type { ProviderSettings, Result } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
 import { backoffMs, delay, retryBudget } from './errors';
-import type { OnDelta, StreamSuccess } from './provider';
+import type { OnDelta, StreamSuccess, TokenUsage } from './provider';
 import { clientFor } from './providers';
 
 /** Orchestration: timeout, retry policy, and key validation across providers. */
@@ -10,6 +10,7 @@ const REQUEST_TIMEOUT_MS = 45_000;
 
 interface RunResult {
   readonly text: string;
+  readonly usage?: TokenUsage;
 }
 
 /**
@@ -60,7 +61,12 @@ export async function streamWithRetry(
       clearTimeout(timer);
       if (external) external.removeEventListener('abort', onExternalAbort);
     }
-    if (res.ok) return ok({ text: res.value.text || streamed });
+    if (res.ok) {
+      return ok({
+        text: res.value.text || streamed,
+        ...(res.value.usage ? { usage: res.value.usage } : {}),
+      });
+    }
 
     // External (user) abort: stop immediately, never retry a cancelled request.
     if (external?.aborted) return err(res.error);

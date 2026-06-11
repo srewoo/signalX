@@ -8,8 +8,12 @@ import type {
   SummaryType,
 } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
+import { checkBudget } from './budget';
+import { fetchClusterBodies } from '../extract/index';
+import { getPrefs } from '../storage/settings';
+import { recordUsage } from '../storage/usage';
 import { streamWithRetry } from './client';
-import { estCostUsd } from './cost';
+import { bestCostUsd } from './cost';
 import {
   parseComparison,
   parseSummarySections,
@@ -50,7 +54,16 @@ export async function generateSummary(
     return ok(cached);
   }
 
-  const { system, user } = buildSummaryPrompt(cluster, type);
+  const budget = await checkBudget();
+  if (!budget.ok) return err(budget.error);
+
+  // Deep summaries: full-article excerpts when the optional permission is
+  // granted; an empty map degrades to the snippet-only prompt.
+  const [bodies, prefs] = await Promise.all([fetchClusterBodies(cluster), getPrefs()]);
+  const { system, user } = buildSummaryPrompt(cluster, type, {
+    bodies,
+    language: prefs.summaryLanguage,
+  });
   const started = Date.now();
   let raw = '';
   let lastEmitted = '';
@@ -86,10 +99,11 @@ export async function generateSummary(
     sections,
     model: settings.model,
     latencyMs: Date.now() - started,
-    estCostUsd: estCostUsd(settings.provider, settings.model, system + user, res.value.text),
+    estCostUsd: bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
     cached: false,
     generatedAt: new Date().toISOString(),
   };
+  await recordUsage(summary.estCostUsd);
   await writeSummaryCache(summary, settings.provider);
   return ok(summary);
 }
@@ -117,7 +131,13 @@ export async function generateOverview(
     return ok({ overview: cached.overview, model: cached.model, estCostUsd: 0, cached: true });
   }
 
-  const { system, user } = buildOverviewPrompt(query, clusters);
+  const budget = await checkBudget();
+  if (!budget.ok) return err(budget.error);
+
+  const prefs = await getPrefs();
+  const { system, user } = buildOverviewPrompt(query, clusters, {
+    language: prefs.summaryLanguage,
+  });
   const res = await streamWithRetry(settings, system, user, OVERVIEW_MAX_TOKENS, () => {
     /* overview is not streamed to the UI */
   });
@@ -127,13 +147,10 @@ export async function generateOverview(
   if (!overview) {
     return err(appError('PROVIDER_ERROR', 'The model returned an empty overview. Try again.'));
   }
+  const estCostUsd = bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage);
+  await recordUsage(estCostUsd);
   await writeOverviewCache(query, settings.model, overview);
-  return ok({
-    overview,
-    model: settings.model,
-    estCostUsd: estCostUsd(settings.provider, settings.model, system + user, res.value.text),
-    cached: false,
-  });
+  return ok({ overview, model: settings.model, estCostUsd, cached: false });
 }
 
 /** Generate a source comparison (non-streamed; returns parsed result). */
@@ -141,10 +158,19 @@ export async function generateComparison(
   cluster: StoryCluster,
   settings: ProviderSettings,
 ): Promise<Result<SourceComparison>> {
-  const { system, user } = buildComparePrompt(cluster);
+  const budget = await checkBudget();
+  if (!budget.ok) return err(budget.error);
+  const [bodies, prefs] = await Promise.all([fetchClusterBodies(cluster), getPrefs()]);
+  const { system, user } = buildComparePrompt(cluster, {
+    bodies,
+    language: prefs.summaryLanguage,
+  });
   const res = await streamWithRetry(settings, system, user, COMPARE_MAX_TOKENS, () => {
     /* comparison is not streamed to the UI */
   });
   if (!res.ok) return err(res.error);
+  await recordUsage(
+    bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
+  );
   return ok(parseComparison(res.value.text, cluster.id));
 }

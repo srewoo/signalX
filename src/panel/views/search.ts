@@ -17,6 +17,7 @@ import { storyCard } from '../components/storyCard';
 import { skelCards, skelLine } from '../components/skeletons';
 import { errorCard } from '../components/errorCard';
 import { send } from '../lib/messaging';
+import { isFollowed, toggleFollow } from '../lib/follow';
 import { navigate, onLeave, type AppContext } from '../router';
 import type { StoryCluster, AppError } from '../../shared/contracts';
 
@@ -85,6 +86,29 @@ export function renderSearch(root: HTMLElement, ctx: AppContext, initialQuery = 
   else showIdle(content);
 }
 
+/** Star toggle: follow/unfollow this query (shows in the Following feed section). */
+function followButton(topic: string): HTMLElement {
+  const label = el('span', {}, ['Follow']);
+  const btn = el('button', { class: 'topic-chip', 'aria-label': `Follow ${topic}`, onClick: () => {
+    void (async () => {
+      const prefsRes = await send({ type: 'settings/getPrefs' });
+      if (!prefsRes.ok) return;
+      const updated = await toggleFollow(prefsRes.value, topic);
+      const followed = isFollowed(updated, topic);
+      label.textContent = followed ? 'Following ★' : 'Follow';
+      btn.setAttribute('aria-pressed', String(followed));
+    })();
+  } }, [label]);
+  void (async () => {
+    const prefsRes = await send({ type: 'settings/getPrefs' });
+    if (prefsRes.ok && isFollowed(prefsRes.value, topic)) {
+      label.textContent = 'Following ★';
+      btn.setAttribute('aria-pressed', 'true');
+    }
+  })();
+  return btn;
+}
+
 function showIdle(content: HTMLElement): void {
   render(content, el('div', { class: 'empty-state' }, ['Search news across BBC, Reuters, Times of India and more.']));
 }
@@ -118,7 +142,10 @@ async function run(content: HTMLElement, ctx: AppContext, query: string, seq: Se
   const overview = el('div', {});
   render(
     content,
-    el('div', { class: 'section-h' }, [`${totalArticles} results · past 7 days`]),
+    el('div', { class: 'section-h' }, [
+      `${totalArticles} results · past 7 days`,
+      el('span', { class: 'meta-right' }, [followButton(trimmed)]),
+    ]),
     overview,
     resultList(clusters),
   );

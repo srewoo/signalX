@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Zod schemas validating everything we read back out of chrome.storage. */
 
-export const providerIdSchema = z.enum(['anthropic', 'openai', 'gemini', 'openrouter']);
+export const providerIdSchema = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama']);
 
 export const encryptedSchema = z.object({
   iv: z.string().min(1),
@@ -13,12 +13,36 @@ export const storedProviderSchema = z.object({
   provider: providerIdSchema,
   apiKey: encryptedSchema,
   model: z.string().min(1),
+  keyStorage: z.enum(['persistent', 'session']).optional(),
 });
 
+/** Ollama is keyless: provider+model only, no encrypted key payload. */
+export const storedKeylessProviderSchema = z.object({
+  provider: z.literal('ollama'),
+  model: z.string().min(1),
+});
+
+export const customFeedSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1).max(60),
+  url: z.string().url(),
+});
+
+export const monthlyUsageSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  totalUsd: z.number().min(0),
+  requests: z.number().int().min(0),
+});
+
+// New preference fields default so prefs stored by older versions still parse.
 export const preferencesSchema = z.object({
   country: z.enum(['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL']),
   defaultSummaryType: z.enum(['short', 'detailed', 'keyfacts']),
   theme: z.enum(['auto', 'light', 'dark']),
+  monthlyBudgetUsd: z.number().min(0).default(0),
+  summaryLanguage: z.string().min(1).default('auto'),
+  followedTopics: z.array(z.string()).max(10).readonly().default([]),
+  digestEnabled: z.boolean().default(false),
 });
 
 export const folderSchema = z.object({

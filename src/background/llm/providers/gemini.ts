@@ -24,12 +24,14 @@ export const geminiClient: ProviderClient = {
         }),
       async (res) => {
         let text = '';
+        let usage: { inputTokens: number; outputTokens: number } | undefined;
         await readSse(
           res,
           (data) => {
             try {
               const evt = JSON.parse(data) as {
                 candidates?: { content?: { parts?: { text?: string }[] } }[];
+                usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
               };
               const parts = evt.candidates?.[0]?.content?.parts ?? [];
               for (const p of parts) {
@@ -38,13 +40,21 @@ export const geminiClient: ProviderClient = {
                   onDelta(p.text);
                 }
               }
+              // usageMetadata appears on chunks with cumulative counts; the
+              // last one seen is the final total.
+              if (evt.usageMetadata && typeof evt.usageMetadata.promptTokenCount === 'number') {
+                usage = {
+                  inputTokens: evt.usageMetadata.promptTokenCount,
+                  outputTokens: evt.usageMetadata.candidatesTokenCount ?? 0,
+                };
+              }
             } catch {
               /* ignore malformed SSE chunk */
             }
           },
           opts.signal,
         );
-        return text;
+        return { text, ...(usage ? { usage } : {}) };
       },
     );
   },

@@ -11,6 +11,7 @@ import { skelLine } from '../components/skeletons';
 import { perspClass } from '../lib/catalog';
 import { send } from '../lib/messaging';
 import { navigate, navEpoch } from '../router';
+import { LEAN_DISCLAIMER, OWNERSHIP_LABELS, blindspot, coverageSpread, leanLabel, leanOf, ownershipOf } from '../../shared/lean';
 import type { StoryCluster, SourceComparison } from '../../shared/contracts';
 
 export function renderCompare(root: HTMLElement, cluster: StoryCluster): void {
@@ -34,12 +35,33 @@ async function load(content: HTMLElement, cluster: StoryCluster): Promise<void> 
 function view(cluster: StoryCluster, cmp: SourceComparison): HTMLElement {
   return el('div', {}, [
     el('h3', { class: 'summary-title', style: 'font-size:15px;' }, [`How sources covered: ${cluster.headline}`]),
+    spreadLine(cluster),
     commonFacts(cmp.commonFacts),
     el('div', { class: 'section-h' }, ['Perspectives']),
-    ...perspectives(cmp.perspectives),
+    ...perspectives(cmp.perspectives, cluster),
     coverageDifferences(cmp.coverageDifferences),
+    el('div', { class: 'hint', style: 'margin-top:6px;' }, [LEAN_DISCLAIMER]),
     feedbackRow(cluster.id),
   ]);
+}
+
+/** Lean distribution + blindspot callout across the cluster's distinct sources. */
+function spreadLine(cluster: StoryCluster): HTMLElement | null {
+  const ids = [...new Set(cluster.articles.map((a) => a.sourceId))];
+  const spread = coverageSpread(ids);
+  const gap = blindspot(ids);
+  if (!spread && !gap) return null;
+  return el('div', { style: 'margin:-4px 0 8px;' }, [
+    spread ? el('div', { class: 'hint', style: 'margin:0;' }, [spread]) : null,
+    gap ? el('div', { class: 'hint', style: 'margin:2px 0 0; font-weight:600;' }, [gap]) : null,
+  ]);
+}
+
+/** Best-effort sourceName → sourceId via the cluster's own articles. */
+function sourceIdFor(sourceName: string, cluster: StoryCluster): string {
+  const n = sourceName.trim().toLowerCase();
+  const hit = cluster.articles.find((a) => a.sourceName.trim().toLowerCase() === n);
+  return hit?.sourceId ?? '';
 }
 
 function commonFacts(facts: readonly string[]): HTMLElement {
@@ -51,14 +73,26 @@ function commonFacts(facts: readonly string[]): HTMLElement {
   ]);
 }
 
-function perspectives(items: readonly { sourceName: string; perspective: string }[]): readonly HTMLElement[] {
+function perspectives(
+  items: readonly { sourceName: string; perspective: string }[],
+  cluster: StoryCluster,
+): readonly HTMLElement[] {
   if (items.length === 0) return [el('div', { class: 'empty-state' }, ['No per-source perspectives available.'])];
-  return items.map((p) =>
-    el('div', { class: `persp ${perspClass(p.sourceName)}` }, [
-      el('div', { class: 'ph' }, [p.sourceName]),
+  return items.map((p) => {
+    const sourceId = sourceIdFor(p.sourceName, cluster);
+    const lean = leanOf(sourceId);
+    const ownership = ownershipOf(sourceId);
+    const tags: string[] = [];
+    if (lean !== 'unrated') tags.push(leanLabel(lean));
+    if (ownership !== 'private') tags.push(OWNERSHIP_LABELS[ownership]);
+    const chip = tags.length > 0
+      ? el('span', { class: 'hint', style: 'margin-left:6px; font-weight:normal;' }, [`· ${tags.join(' · ')}`])
+      : null;
+    return el('div', { class: `persp ${perspClass(p.sourceName)}` }, [
+      el('div', { class: 'ph' }, [p.sourceName, chip]),
       el('p', {}, [p.perspective]),
-    ]),
-  );
+    ]);
+  });
 }
 
 function coverageDifferences(text: string): HTMLElement {

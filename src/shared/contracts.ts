@@ -65,12 +65,21 @@ export interface SourceComparison {
 
 // ───────────────────────── BYOK ─────────────────────────
 
-export type ProviderId = 'anthropic' | 'openai' | 'gemini' | 'openrouter';
+export type ProviderId = 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'ollama';
+
+/**
+ * Where the (encrypted) API key is persisted. 'persistent' = storage.local
+ * (survives restarts). 'session' = storage.session (cleared when the browser
+ * exits — for users who don't want the key at rest on disk).
+ */
+export type KeyStorage = 'persistent' | 'session';
 
 export interface ProviderSettings {
   readonly provider: ProviderId;
-  readonly apiKey: string; // stored encrypted via chrome.storage.local, never synced
+  readonly apiKey: string; // stored encrypted, never synced. Empty for ollama (local, keyless).
   readonly model: string;
+  /** Defaults to 'persistent' when absent (back-compat with stored settings). */
+  readonly keyStorage?: KeyStorage;
 }
 
 /**
@@ -83,12 +92,46 @@ export interface ProviderPublic {
   readonly provider: ProviderId;
   readonly model: string;
   readonly hasKey: boolean;
+  readonly keyStorage: KeyStorage;
 }
 
 export interface Preferences {
   readonly country: CountryCode;
   readonly defaultSummaryType: SummaryType;
   readonly theme: 'auto' | 'light' | 'dark';
+  /** Monthly AI spend cap in USD; 0 = unlimited. */
+  readonly monthlyBudgetUsd: number;
+  /** BCP-47-ish display language for AI output; 'auto' = English. */
+  readonly summaryLanguage: string;
+  /** Followed topics shown in the Following view (cap 10). */
+  readonly followedTopics: readonly string[];
+  /** 6-hourly background digest notifications for followed topics. */
+  readonly digestEnabled: boolean;
+}
+
+// ───────────────────────── Custom feeds ─────────────────────────
+
+/** A user-added RSS/Atom feed; participates in the `top` category and search. */
+export interface CustomFeed {
+  readonly id: string;
+  readonly name: string;
+  readonly url: string;
+}
+
+// ───────────────────────── Source health ─────────────────────────
+
+export interface SourceHealthEntry {
+  readonly sourceId: string;
+  readonly consecutiveFailures: number;
+  readonly lastOkAt: string | null;
+}
+
+// ───────────────────────── Usage / spend ─────────────────────────
+
+export interface MonthlyUsage {
+  readonly month: string; // 'YYYY-MM'
+  readonly totalUsd: number;
+  readonly requests: number;
 }
 
 // ───────────────────────── Bookmarks ─────────────────────────
@@ -112,6 +155,7 @@ export type AppErrorCode =
   | 'PROVIDER_ERROR' // 5xx
   | 'OFFLINE'
   | 'NO_KEY' // AI action attempted in keyless mode
+  | 'BUDGET_EXCEEDED' // monthly spend cap reached — user-configured, not retryable
   | 'FEED_UNAVAILABLE'
   | 'INTERNAL';
 
@@ -152,7 +196,12 @@ export type Request =
   | { readonly type: 'bookmarks/removeFolder'; readonly folderId: string }
   | { readonly type: 'search/overview'; readonly query: string; readonly clusterIds: readonly string[] }
   | { readonly type: 'feedback/submit'; readonly clusterId: string; readonly target: 'summary' | 'comparison'; readonly summaryType?: SummaryType; readonly verdict: 'up' | 'down' }
-  | { readonly type: 'tabs/openSources'; readonly urls: readonly string[] };
+  | { readonly type: 'tabs/openSources'; readonly urls: readonly string[] }
+  | { readonly type: 'usage/get' }
+  | { readonly type: 'sources/listCustom' }
+  | { readonly type: 'sources/addCustom'; readonly url: string; readonly name: string }
+  | { readonly type: 'sources/removeCustom'; readonly id: string }
+  | { readonly type: 'sources/health' };
 
 export interface ResponseMap {
   'feed/get': { clusters: readonly StoryCluster[]; fetchedAt: string; fromCache: boolean };
@@ -178,6 +227,14 @@ export interface ResponseMap {
   'bookmarks/removeFolder': void;
   'feedback/submit': void;
   'tabs/openSources': void;
+  /** Current calendar month's AI spend (all generation paths). */
+  'usage/get': MonthlyUsage;
+  'sources/listCustom': readonly CustomFeed[];
+  /** Validates the feed by fetching+parsing it once before saving. */
+  'sources/addCustom': CustomFeed;
+  'sources/removeCustom': void;
+  /** Fetch-health ledger, most-broken sources first. */
+  'sources/health': readonly SourceHealthEntry[];
 }
 
 /** Streaming protocol on Port 'summary-stream'. */
@@ -203,4 +260,8 @@ export const DEFAULT_PREFS: Preferences = {
   country: 'IN',
   defaultSummaryType: 'short',
   theme: 'auto',
+  monthlyBudgetUsd: 0,
+  summaryLanguage: 'auto',
+  followedTopics: [],
+  digestEnabled: false,
 };

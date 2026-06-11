@@ -7,7 +7,10 @@ import type {
 } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
 import { log } from '../logger';
-import { clusterArticles } from './cluster';
+import { getProvider } from '../storage/settings';
+import { listCustomFeeds } from './custom';
+import { clusterSmart } from './embedCache';
+import { recordFetchOutcomes } from './health';
 import { fetchFeed } from './rss';
 import { googleNewsSearch, sourcesFor } from './sources';
 import { trendingTopics } from './trending';
@@ -28,19 +31,26 @@ interface AggregateResult {
 /** Fetch every source for a country/category in parallel; tolerate partial failure. */
 async function aggregate(country: CountryCode, category: Category): Promise<AggregateResult> {
   const sources = sourcesFor(country);
-  const results = await Promise.all(
-    sources.map((s) => {
-      const url = s.url(country, category);
-      if (!url) return Promise.resolve({ articles: [] as readonly Article[], failed: true });
-      return fetchFeed(url, s.sourceId, s.sourceName);
-    }),
-  );
+  // User-added feeds participate in `top` for every country.
+  const custom = category === 'top' ? await listCustomFeeds() : [];
+  const jobs = [
+    ...sources
+      .map((s) => ({ id: s.sourceId, name: s.sourceName, url: s.url(country, category) }))
+      .filter((s): s is { id: string; name: string; url: string } => s.url !== null),
+    ...custom.map((f) => ({ id: f.id, name: f.name, url: f.url })),
+  ];
+  const results = await Promise.all(jobs.map((j) => fetchFeed(j.url, j.id, j.name)));
   const articles: Article[] = [];
+  const outcomes = new Map<string, boolean>();
   let anyOk = false;
-  for (const r of results) {
+  results.forEach((r, i) => {
+    const job = jobs[i];
+    if (job) outcomes.set(job.id, !r.failed);
     if (!r.failed) anyOk = true;
     articles.push(...r.articles);
-  }
+  });
+  // Health ledger is advisory — fire and forget.
+  void recordFetchOutcomes(outcomes);
   return { articles, anyOk };
 }
 
@@ -87,7 +97,11 @@ export async function getFeed(
     );
   }
 
-  const clusters = clusterArticles(articles);
+  const provider = await getProvider();
+  const { clusters, mode } = await clusterSmart(articles, provider);
+  if (mode === 'lexical' && provider) {
+    log.warn('clustering mode', { scope, mode });
+  }
   const fetchedAt = new Date().toISOString();
   await writeFeedCache(scope, clusters, fetchedAt);
   return ok({ clusters, fetchedAt, fromCache: false });
@@ -112,10 +126,12 @@ export async function search(query: string, country: CountryCode): Promise<Resul
   if (!trimmed) return ok({ clusters: [], totalArticles: 0 });
   const url = googleNewsSearch(trimmed, country);
   const res = await fetchFeed(url, 'gnews', 'Google News');
+  void recordFetchOutcomes(new Map([['gnews', !res.failed]]));
   if (res.failed) {
     return err(appError('FEED_UNAVAILABLE', 'Search is unavailable right now. Try again shortly.'));
   }
-  const clusters = clusterArticles(res.articles);
+  const provider = await getProvider();
+  const { clusters } = await clusterSmart(res.articles, provider);
   await indexClusters(clusters);
   return ok({ clusters, totalArticles: res.articles.length });
 }

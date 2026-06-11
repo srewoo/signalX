@@ -12,8 +12,16 @@ export interface StreamOptions {
   readonly signal: AbortSignal;
 }
 
+/** Real token counts reported by the provider in its stream (when available). */
+export interface TokenUsage {
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+}
+
 export interface StreamSuccess {
   readonly text: string;
+  /** Present when the provider reported usage; absent → caller estimates. */
+  readonly usage?: TokenUsage;
 }
 
 export type OnDelta = (chunk: string) => void;
@@ -23,7 +31,7 @@ export interface ProviderClient {
   streamCompletion(opts: StreamOptions, onDelta: OnDelta): Promise<Result<StreamSuccess>>;
 }
 
-const ok = (text: string): Result<StreamSuccess> => ({ ok: true, value: { text } });
+const ok = (value: StreamSuccess): Result<StreamSuccess> => ({ ok: true, value });
 const fail = (error: AppError): Result<StreamSuccess> => ({ ok: false, error });
 
 /**
@@ -79,10 +87,13 @@ export async function readSse(
   }
 }
 
-/** Shared response/error handling wrapper for a fetch-based stream call. */
+/**
+ * Shared response/error handling wrapper for a fetch-based stream call.
+ * `consume` may return a plain string (no usage info) or a full StreamSuccess.
+ */
 export async function runStream(
   doFetch: () => Promise<Response>,
-  consume: (res: Response) => Promise<string>,
+  consume: (res: Response) => Promise<string | StreamSuccess>,
 ): Promise<Result<StreamSuccess>> {
   try {
     const res = await doFetch();
@@ -90,8 +101,8 @@ export async function runStream(
       const body = await res.text().catch(() => '');
       return fail(mapHttpError(res.status, body, res.headers.get('retry-after')));
     }
-    const text = await consume(res);
-    return ok(text);
+    const out = await consume(res);
+    return ok(typeof out === 'string' ? { text: out } : out);
   } catch (e) {
     return fail(mapThrownError(e));
   }

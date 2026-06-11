@@ -30,6 +30,9 @@ function makeClient(endpoint: string, extraHeaders: Readonly<Record<string, stri
                 ? { max_completion_tokens: opts.maxTokens }
                 : { max_tokens: opts.maxTokens }),
               stream: true,
+              // Ask for real token usage in the final stream chunk (supported
+              // by both OpenAI and OpenRouter).
+              stream_options: { include_usage: true },
               messages: [
                 { role: 'system', content: opts.system },
                 { role: 'user', content: opts.user },
@@ -38,6 +41,7 @@ function makeClient(endpoint: string, extraHeaders: Readonly<Record<string, stri
           }),
         async (res) => {
           let text = '';
+          let usage: { inputTokens: number; outputTokens: number } | undefined;
           await readSse(
             res,
             (data) => {
@@ -45,11 +49,19 @@ function makeClient(endpoint: string, extraHeaders: Readonly<Record<string, stri
               try {
                 const evt = JSON.parse(data) as {
                   choices?: { delta?: { content?: string } }[];
+                  usage?: { prompt_tokens?: number; completion_tokens?: number } | null;
                 };
                 const piece = evt.choices?.[0]?.delta?.content;
                 if (piece) {
                   text += piece;
                   onDelta(piece);
+                }
+                // With include_usage, the final chunk carries real token counts.
+                if (evt.usage && typeof evt.usage.prompt_tokens === 'number') {
+                  usage = {
+                    inputTokens: evt.usage.prompt_tokens,
+                    outputTokens: evt.usage.completion_tokens ?? 0,
+                  };
                 }
               } catch {
                 /* ignore malformed SSE chunk */
@@ -57,7 +69,7 @@ function makeClient(endpoint: string, extraHeaders: Readonly<Record<string, stri
             },
             opts.signal,
           );
-          return text;
+          return { text, ...(usage ? { usage } : {}) };
         },
       );
     },

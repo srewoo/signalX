@@ -55,13 +55,34 @@ interface Member {
   readonly ts: number;
 }
 
+/** Minimal member shape shared with the semantic (vector) clusterer. */
+export interface TimedArticle {
+  readonly article: Article;
+  readonly ts: number;
+}
+
 function clusterId(articles: readonly Article[]): string {
   // Deterministic id from the sorted set of article ids in the cluster.
   const key = [...articles.map((a) => a.id)].sort().join('|');
   return `c_${stableHash(key)}`;
 }
 
-/** Cluster articles by title similarity. Stable ordering: newest cluster first. */
+/** Single linkage: a candidate belongs to a group if it matches ANY member. */
+function matchesGroup(group: readonly Member[], m: Member): boolean {
+  for (const member of group) {
+    if (Math.abs(member.ts - m.ts) > WINDOW_MS) continue;
+    if (jaccard(member.tokens, m.tokens) >= THRESHOLD) return true;
+  }
+  return false;
+}
+
+/**
+ * Cluster articles by title similarity. Stable ordering: newest cluster first.
+ * Single-linkage agglomerative: a candidate joins a group when it matches ANY
+ * existing member (not just the first — the old head-only check fragmented
+ * transitive stories: C matching B but not A never joined A's group). When a
+ * candidate bridges several groups, those groups merge.
+ */
 export function clusterArticles(articles: readonly Article[]): readonly StoryCluster[] {
   const members: Member[] = articles
     .map((article) => ({
@@ -73,20 +94,32 @@ export function clusterArticles(articles: readonly Article[]): readonly StoryClu
 
   const groups: Member[][] = [];
   for (const m of members) {
-    let placed = false;
-    for (const group of groups) {
-      const head = group[0];
-      if (!head) continue;
-      if (Math.abs(head.ts - m.ts) > WINDOW_MS) continue;
-      if (jaccard(head.tokens, m.tokens) >= THRESHOLD) {
-        group.push(m);
-        placed = true;
-        break;
-      }
+    const hits: number[] = [];
+    for (let gi = 0; gi < groups.length; gi++) {
+      const group = groups[gi];
+      if (group && matchesGroup(group, m)) hits.push(gi);
     }
-    if (!placed) groups.push([m]);
+    const first = hits.length > 0 ? groups[hits[0] ?? -1] : undefined;
+    if (!first) {
+      groups.push([m]);
+      continue;
+    }
+    first.push(m);
+    // The candidate bridges multiple groups — merge them all into the first.
+    for (let i = hits.length - 1; i >= 1; i--) {
+      const gi = hits[i];
+      if (gi === undefined) continue;
+      const merged = groups[gi];
+      if (merged) first.push(...merged);
+      groups.splice(gi, 1);
+    }
   }
 
+  return groupsToClusters(groups);
+}
+
+/** Assemble grouped members into StoryClusters (newest member leads, newest cluster first). */
+export function groupsToClusters(groups: readonly (readonly TimedArticle[])[]): readonly StoryCluster[] {
   return groups
     .map((group) => {
       const sorted = [...group].sort((x, y) => y.ts - x.ts);

@@ -9,11 +9,20 @@ import { icon } from '../lib/icons';
 import { backbar } from '../components/chrome';
 import { errorCard } from '../components/errorCard';
 import { pageFooter } from '../components/footer';
-import { COUNTRIES, SUMMARY_LENGTHS, PROVIDERS, MODELS, defaultModel, provider as providerInfo } from '../lib/catalog';
-import { applyTheme } from '../lib/theme';
+import { PROVIDERS, MODELS, defaultModel, provider as providerInfo } from '../lib/catalog';
 import { send } from '../lib/messaging';
 import { navigate, onLeave, type AppContext } from '../router';
-import type { Preferences, ProviderId, ProviderSettings, SummaryType, CountryCode } from '../../shared/contracts';
+import { countryField, languageField, lengthField, themeRow } from './settingsPrefs';
+import {
+  customFeedsSection,
+  deepSummariesRow,
+  digestRow,
+  honestSecurityNote,
+  keyStorageRow,
+  sourceHealthSection,
+  usageSection,
+} from './settingsExtras';
+import type { KeyStorage, Preferences, ProviderId, ProviderSettings } from '../../shared/contracts';
 
 type ModelOption = { readonly id: string; readonly label: string };
 
@@ -31,6 +40,7 @@ interface Draft {
   hasKey: boolean;
   /** Monotonic token to discard stale listModels responses across provider switches. */
   modelSeq: number;
+  keyStorage: KeyStorage;
 }
 
 export function renderSettings(root: HTMLElement, ctx: AppContext): void {
@@ -55,8 +65,8 @@ async function load(content: HTMLElement, ctx: AppContext): Promise<void> {
   }
   const existing = provRes.ok ? provRes.value : null;
   const draft: Draft = existing
-    ? { provider: existing.provider, apiKey: '', model: existing.model, keyState: 'valid', hasKey: existing.hasKey, modelSeq: 0 }
-    : { provider: 'anthropic', apiKey: '', model: defaultModel('anthropic'), keyState: 'unknown', hasKey: false, modelSeq: 0 };
+    ? { provider: existing.provider, apiKey: '', model: existing.model, keyState: 'valid', hasKey: existing.hasKey, modelSeq: 0, keyStorage: existing.keyStorage }
+    : { provider: 'anthropic', apiKey: '', model: defaultModel('anthropic'), keyState: 'unknown', hasKey: false, modelSeq: 0, keyStorage: 'persistent' };
   draw(content, ctx, prefsRes.value, draft);
   // Trigger point (b): a verified provider config exists on load → fetch live
   // models using the stored key (resolved server-side; panel holds no key).
@@ -70,11 +80,23 @@ function draw(content: HTMLElement, ctx: AppContext, prefs: Preferences, draft: 
     providerGrid(content, ctx, prefs, draft),
     keyField(content, ctx, prefs, draft),
     modelField(draft),
+    keyStorageRow(draft.keyStorage, (k) => {
+      draft.keyStorage = k;
+      persistIfVerified(draft);
+      draw(content, ctx, prefs, draft);
+    }),
+    usageSection(prefs),
     el('div', { class: 'section-h', style: 'margin-top:18px;' }, ['Preferences']),
     countryField(prefs, ctx),
     lengthField(prefs),
+    languageField(prefs),
     themeRow(prefs),
-    secureNote(),
+    deepSummariesRow(),
+    digestRow(prefs),
+    el('div', { class: 'section-h', style: 'margin-top:18px;' }, ['Sources']),
+    customFeedsSection(),
+    sourceHealthSection(),
+    honestSecurityNote(),
     pageFooter(),
   );
 }
@@ -94,8 +116,9 @@ function providerGrid(content: HTMLElement, ctx: AppContext, prefs: Preferences,
         // Invalidate any in-flight model fetch for the previous provider.
         draft.modelSeq += 1;
         draw(content, ctx, prefs, draft);
-        // Trigger point (c): provider changed and a key is present (1h-cached upstream).
-        if (draft.apiKey.length > 0) void refreshModels(draft);
+        // Trigger point (c): provider changed — ollama is keyless and can list
+        // local models immediately; others need a key first.
+        if (p.id === 'ollama' || draft.apiKey.length > 0) void refreshModels(draft);
       },
     }, [p.name]),
   );
@@ -103,6 +126,16 @@ function providerGrid(content: HTMLElement, ctx: AppContext, prefs: Preferences,
 }
 
 function keyField(content: HTMLElement, ctx: AppContext, prefs: Preferences, draft: Draft): HTMLElement {
+  // Ollama runs locally and needs no key — show a connect action instead.
+  if (draft.provider === 'ollama') {
+    const test = el('button', { class: 'act-btn', onClick: () => void runTest(content, ctx, prefs, draft) }, ['Test connection']);
+    return el('div', { class: 'field' }, [
+      el('label', {}, ['API Key']),
+      el('div', { class: 'hint' }, ['No key needed — talks to Ollama on localhost:11434. Install from ollama.com and pull a model first.']),
+      el('div', { class: 'actions-row', style: 'margin-top:8px;' }, [test]),
+      statusEl(draft),
+    ]);
+  }
   let status = statusEl(draft);
   const test = el('button', { class: 'act-btn', disabled: !draft.apiKey, onClick: () => void runTest(content, ctx, prefs, draft) }, ['Test key']);
   const input = el('input', {
@@ -139,7 +172,7 @@ function statusEl(draft: Draft): HTMLElement {
 async function runTest(content: HTMLElement, ctx: AppContext, prefs: Preferences, draft: Draft): Promise<void> {
   draft.keyState = 'testing';
   draw(content, ctx, prefs, draft);
-  const settings: ProviderSettings = { provider: draft.provider, apiKey: draft.apiKey, model: draft.model };
+  const settings: ProviderSettings = { provider: draft.provider, apiKey: draft.apiKey, model: draft.model, keyStorage: draft.keyStorage };
   const res = await send({ type: 'settings/testKey', settings });
   if (res.ok && res.value.valid) {
     draft.keyState = 'valid';
@@ -218,7 +251,7 @@ function persistIfVerified(draft: Draft): void {
   if (draft.keyState !== 'valid') return;
   void send({
     type: 'settings/setProvider',
-    settings: { provider: draft.provider, apiKey: draft.apiKey, model: draft.model },
+    settings: { provider: draft.provider, apiKey: draft.apiKey, model: draft.model, keyStorage: draft.keyStorage },
   });
 }
 
@@ -230,7 +263,9 @@ function persistIfVerified(draft: Draft): void {
 async function refreshModels(draft: Draft): Promise<void> {
   const handle = activeModelField;
   // Need either a freshly typed key or a stored key (background supplies it).
-  if (!handle || handle.draft !== draft || (draft.apiKey.length === 0 && !draft.hasKey)) return;
+  // Ollama is keyless: it can always list local models.
+  if (!handle || handle.draft !== draft) return;
+  if (draft.provider !== 'ollama' && draft.apiKey.length === 0 && !draft.hasKey) return;
 
   const seq = (draft.modelSeq += 1);
   setText(handle.hint, 'Loading available models…');
@@ -262,56 +297,7 @@ async function refreshModels(draft: Draft): Promise<void> {
   setText(handle.hint, 'Couldn’t fetch live model list — showing defaults.');
 }
 
-function countryField(prefs: Preferences, ctx: AppContext): HTMLElement {
-  const options = COUNTRIES.map((c) => el('option', { value: c.code }, [c.name]));
-  const select = el('select', { class: 'select', 'aria-label': 'Default country' }, options);
-  select.value = prefs.country;
-  select.addEventListener('change', () => {
-    const next: Preferences = { ...prefs, country: select.value as CountryCode };
-    ctx.country = next.country;
-    void send({ type: 'settings/setPrefs', prefs: next });
-  });
-  return el('div', { class: 'field' }, [el('label', {}, ['Default country']), select]);
-}
 
-function lengthField(prefs: Preferences): HTMLElement {
-  const options = SUMMARY_LENGTHS.map((s) => el('option', { value: s.type }, [s.label]));
-  const select = el('select', { class: 'select', 'aria-label': 'Default summary length' }, options);
-  select.value = prefs.defaultSummaryType;
-  select.addEventListener('change', () => {
-    void send({ type: 'settings/setPrefs', prefs: { ...prefs, defaultSummaryType: select.value as SummaryType } });
-  });
-  return el('div', { class: 'field' }, [el('label', {}, ['Default summary length']), select]);
-}
 
-const THEME_ORDER: readonly Preferences['theme'][] = ['auto', 'light', 'dark'];
-const THEME_LABEL: Record<Preferences['theme'], string> = { auto: 'Auto (system)', light: 'Light', dark: 'Dark' };
 
-function themeRow(prefs: Preferences): HTMLElement {
-  const label = el('span', { class: 'hint', style: 'margin:0;' }, [THEME_LABEL[prefs.theme]]);
-  const toggle = el('button', {
-    class: prefs.theme === 'dark' ? 'toggle' : 'toggle off',
-    'aria-label': `Dark mode: ${THEME_LABEL[prefs.theme]}`,
-    onClick: () => {
-      const idx = THEME_ORDER.indexOf(prefs.theme);
-      const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length] ?? 'auto';
-      prefs = { ...prefs, theme: next };
-      applyTheme(next);
-      label.textContent = THEME_LABEL[next];
-      toggle.className = next === 'dark' ? 'toggle' : 'toggle off';
-      toggle.setAttribute('aria-label', `Dark mode: ${THEME_LABEL[next]}`);
-      void send({ type: 'settings/setPrefs', prefs });
-    },
-  });
-  return el('div', { class: 'pref-row' }, [
-    'Dark mode',
-    el('div', { style: 'display:flex; align-items:center; gap:8px;' }, [label, toggle]),
-  ]);
-}
 
-function secureNote(): HTMLElement {
-  return el('div', { class: 'secure-note' }, [
-    icon('lock', 16),
-    el('span', {}, ['Your API key never leaves this device. It is encrypted in Chrome storage and sent only to your chosen AI provider — never to SignalX servers.']),
-  ]);
-}

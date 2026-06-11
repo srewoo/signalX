@@ -15,6 +15,7 @@ import { SUMMARY_TABS, provider } from '../lib/catalog';
 import { openSummaryStream, send, type StreamController } from '../lib/messaging';
 import { navigate, navEpoch, onLeave, type AppContext } from '../router';
 import { renderSummarySections } from './summarySections';
+import { exportButton, timelineSection } from './summaryExtras';
 import type { StoryCluster, SummaryType, Summary, SummarySections } from '../../shared/contracts';
 
 interface Session {
@@ -163,7 +164,9 @@ function renderComplete(s: Session, summary: Summary): void {
     el('div', { class: 'actions-row', style: 'margin-top:10px;' }, [
       el('button', { class: 'act-btn primary', onClick: () => navigate({ view: 'compare', cluster: s.cluster }) }, [icon('arrow-left-right', 15), el('span', {}, ['Compare sources'])]),
       el('button', { class: 'act-btn', onClick: () => navigate({ view: 'sources', cluster: s.cluster }) }, [`Sources (${s.cluster.articles.length})`]),
+      exportButton(s.cluster, summary),
     ]),
+    timelineSection(s.cluster),
   );
 }
 

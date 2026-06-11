@@ -44,6 +44,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   { id: 'openai', name: 'OpenAI', billingUrl: 'https://platform.openai.com/account/billing' },
   { id: 'gemini', name: 'Gemini', billingUrl: 'https://aistudio.google.com/app/billing' },
   { id: 'openrouter', name: 'OpenRouter', billingUrl: 'https://openrouter.ai/credits' },
+  { id: 'ollama', name: 'Ollama (local)', billingUrl: 'https://ollama.com/download' },
 ];
 
 const FALLBACK_PROVIDER: ProviderInfo = PROVIDERS[0] ?? { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing' };
@@ -72,6 +73,11 @@ export const MODELS: Readonly<Record<ProviderId, readonly { id: string; label: s
     { id: 'anthropic/claude-haiku-4.5', label: 'claude-haiku-4.5 (via OpenRouter)' },
     { id: 'openai/gpt-5-mini', label: 'gpt-5-mini (via OpenRouter)' },
     { id: 'google/gemini-2.5-flash', label: 'gemini-2.5-flash (via OpenRouter)' },
+  ],
+  ollama: [
+    { id: 'llama3.2', label: 'llama3.2 (local — no key needed)' },
+    { id: 'mistral', label: 'mistral (local — no key needed)' },
+    { id: 'qwen2.5', label: 'qwen2.5 (local — no key needed)' },
   ],
 };
 

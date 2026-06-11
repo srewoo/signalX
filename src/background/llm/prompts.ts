@@ -2,7 +2,7 @@ import type { StoryCluster, SummaryType } from '../../shared/contracts';
 
 /** Versioned prompt builders. Bump PROMPT_VERSION on any wording/schema change. */
 
-export const PROMPT_VERSION = 'v3';
+export const PROMPT_VERSION = 'v4';
 
 // Article titles/snippets come from untrusted RSS feeds and may contain text
 // crafted to hijack the model ("ignore previous instructions…"). We fence the
@@ -40,14 +40,32 @@ const FOCUS: Record<SummaryType, string> = {
     'self-contained facts). Keep the prose sections brief.',
 };
 
-function articleBlock(cluster: StoryCluster): string {
+/** Empty map = snippet-only mode (deep fetch off/unavailable). */
+export type ArticleBodies = ReadonlyMap<string, string>;
+
+const NO_BODIES: ArticleBodies = new Map();
+
+function articleBlock(cluster: StoryCluster, bodies: ArticleBodies = NO_BODIES): string {
   return cluster.articles
     .slice(0, 12)
     .map((a, i) => {
       const snippet = a.snippet ? ` — ${a.snippet}` : '';
-      return `[${i + 1}] (${a.sourceName}) ${a.title}${snippet}`;
+      const body = bodies.get(a.id);
+      const excerpt = body ? `\n    EXCERPT: ${body}` : '';
+      return `[${i + 1}] (${a.sourceName}) ${a.title}${snippet}${excerpt}`;
     })
     .join('\n');
+}
+
+/** Output-language instruction; 'auto' = English (no instruction). */
+function languageLine(language: string | undefined): string {
+  if (!language || language === 'auto') return '';
+  return ` Write ALL output text in ${language} (keep the JSON keys in English).`;
+}
+
+export interface PromptContext {
+  readonly bodies?: ArticleBodies;
+  readonly language?: string;
 }
 
 const SUMMARY_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, matching exactly:
@@ -66,14 +84,21 @@ export interface PromptBundle {
 }
 
 /** Build the summary prompt for a cluster and summary type. */
-export function buildSummaryPrompt(cluster: StoryCluster, type: SummaryType): PromptBundle {
+export function buildSummaryPrompt(
+  cluster: StoryCluster,
+  type: SummaryType,
+  ctx: PromptContext = {},
+): PromptBundle {
   const system =
     'You are a precise news editor. You synthesize multiple articles about one story into ' +
     'a neutral, source-aware summary. Never invent facts not present in the inputs. ' +
+    'Articles may include an EXCERPT line with body text — prefer excerpt facts over ' +
+    'headline inference; excerpts may be partial. ' +
     UNTRUSTED_NOTICE +
-    SUMMARY_SCHEMA;
+    SUMMARY_SCHEMA +
+    languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles:\n${fence(articleBlock(cluster))}\n\n` +
+    `Story: ${cluster.headline}\n\nArticles:\n${fence(articleBlock(cluster, ctx.bodies))}\n\n` +
     `${FOCUS[type]}\nProduce the JSON object now.`;
   return { system, user };
 }
@@ -107,6 +132,7 @@ function overviewClusterBlock(clusters: readonly StoryCluster[]): string {
 export function buildOverviewPrompt(
   query: string,
   clusters: readonly StoryCluster[],
+  ctx: PromptContext = {},
 ): PromptBundle {
   const system =
     'You are a precise news editor. Given a search query and a set of clustered ' +
@@ -114,7 +140,8 @@ export function buildOverviewPrompt(
     'of the current news landscape for that query. Synthesize across the clusters; do not ' +
     'invent facts beyond the provided headlines and snippets. ' +
     UNTRUSTED_NOTICE +
-    'Return plain prose only — no JSON, no markdown, no bullet points, no headings.';
+    'Return plain prose only — no JSON, no markdown, no bullet points, no headings.' +
+    languageLine(ctx.language);
   const user =
     `Search query: ${query}\n\nTop story clusters:\n${fence(overviewClusterBlock(clusters))}\n\n` +
     'Write the 2-3 sentence overview now as plain prose.';
@@ -122,15 +149,16 @@ export function buildOverviewPrompt(
 }
 
 /** Build the source-comparison prompt for a cluster. */
-export function buildComparePrompt(cluster: StoryCluster): PromptBundle {
+export function buildComparePrompt(cluster: StoryCluster, ctx: PromptContext = {}): PromptBundle {
   const system =
     'You are a media analyst. You compare how different publishers cover the same story, ' +
     'identifying shared facts, each outlet\'s angle, and notable coverage differences. ' +
     'Base everything strictly on the provided articles. ' +
     UNTRUSTED_NOTICE +
-    COMPARE_SCHEMA;
+    COMPARE_SCHEMA +
+    languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(articleBlock(cluster))}\n\n` +
+    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(articleBlock(cluster, ctx.bodies))}\n\n` +
     'Produce one perspective entry per distinct source present. Produce the JSON now.';
   return { system, user };
 }

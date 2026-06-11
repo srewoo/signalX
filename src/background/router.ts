@@ -17,6 +17,10 @@ import {
   saveItem,
 } from './storage/bookmarks';
 import { appendFeedback } from './storage/feedback';
+import { getMonthlyUsage } from './storage/usage';
+import { addCustomFeed, listCustomFeeds, removeCustomFeed } from './feeds/custom';
+import { getSourceHealth } from './feeds/health';
+import { syncDigestAlarm } from './digest';
 import { openSources } from './tabs';
 import { appError } from './result';
 
@@ -104,6 +108,8 @@ export async function route(req: Request): Promise<Result<unknown>> {
       return ok(await getPrefs());
     case 'settings/setPrefs':
       await setPrefs(req.prefs);
+      // Digest alarm follows the digestEnabled/followedTopics prefs.
+      void syncDigestAlarm();
       return ok(undefined);
     case 'bookmarks/listFolders':
       return ok(await listFolders());
@@ -127,6 +133,17 @@ export async function route(req: Request): Promise<Result<unknown>> {
       return ok(undefined);
     case 'tabs/openSources':
       return openSources(req.urls);
+    case 'usage/get':
+      return ok(await getMonthlyUsage());
+    case 'sources/listCustom':
+      return ok(await listCustomFeeds());
+    case 'sources/addCustom':
+      return addCustomFeed(req.url, req.name);
+    case 'sources/removeCustom':
+      await removeCustomFeed(req.id);
+      return ok(undefined);
+    case 'sources/health':
+      return ok(await getSourceHealth());
     default:
       return assertNever(req);
   }

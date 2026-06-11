@@ -50,3 +50,33 @@ describe('estCostUsd', () => {
     expect(decimals).toBeLessThanOrEqual(6);
   });
 });
+
+import { bestCostUsd, costFromTokens } from '../../src/background/llm/cost';
+
+describe('costFromTokens', () => {
+  it('should compute cost from real token counts when model is known', () => {
+    // claude-sonnet-4-6: $3/M in, $15/M out
+    const cost = costFromTokens('anthropic', 'claude-sonnet-4-6', 1_000_000, 1_000_000);
+    expect(cost).toBe(18);
+  });
+
+  it('should fall back to provider default pricing for unknown models', () => {
+    const cost = costFromTokens('anthropic', 'mystery-model', 1_000_000, 0);
+    expect(cost).toBe(3);
+  });
+});
+
+describe('bestCostUsd', () => {
+  it('should prefer real usage over the character estimate when usage is given', () => {
+    const real = bestCostUsd('anthropic', 'claude-sonnet-4-6', 'x'.repeat(4000), 'y'.repeat(4000), {
+      inputTokens: 10,
+      outputTokens: 10,
+    });
+    expect(real).toBe(costFromTokens('anthropic', 'claude-sonnet-4-6', 10, 10));
+  });
+
+  it('should fall back to the character estimate when usage is absent', () => {
+    const est = bestCostUsd('anthropic', 'claude-sonnet-4-6', 'x'.repeat(400), 'y'.repeat(400));
+    expect(est).toBe(costFromTokens('anthropic', 'claude-sonnet-4-6', 100, 100));
+  });
+});

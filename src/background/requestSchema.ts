@@ -6,20 +6,26 @@ import type { Request } from '../shared/contracts';
 const country = z.enum(['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL']);
 const category = z.enum(['top', 'tech', 'business', 'politics', 'sports', 'world']);
 const summaryType = z.enum(['short', 'detailed', 'keyfacts']);
-const providerId = z.enum(['anthropic', 'openai', 'gemini', 'openrouter']);
+const providerId = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama']);
 
 const providerSettings = z.object({
   provider: providerId,
   // Empty allowed: the masked settings UI sends no key for model-only updates
   // and stored-key model listing; handlers resolve the stored key server-side.
+  // Ollama is local and keyless - empty is its normal state.
   apiKey: z.string(),
   model: z.string().min(1),
+  keyStorage: z.enum(['persistent', 'session']).optional(),
 });
 
 const preferences = z.object({
   country,
   defaultSummaryType: summaryType,
   theme: z.enum(['auto', 'light', 'dark']),
+  monthlyBudgetUsd: z.number().min(0).max(10_000),
+  summaryLanguage: z.string().min(1).max(40),
+  followedTopics: z.array(z.string().min(1).max(80)).max(10),
+  digestEnabled: z.boolean(),
 });
 
 const article = z.object({
@@ -107,4 +113,13 @@ export const requestSchema: z.ZodType<Request> = z.discriminatedUnion('type', [
     verdict: z.enum(['up', 'down']),
   }),
   z.object({ type: z.literal('tabs/openSources'), urls: z.array(z.string()) }),
+  z.object({ type: z.literal('usage/get') }),
+  z.object({ type: z.literal('sources/listCustom') }),
+  z.object({
+    type: z.literal('sources/addCustom'),
+    url: z.string().url().startsWith('https://'),
+    name: z.string().min(1).max(60),
+  }),
+  z.object({ type: z.literal('sources/removeCustom'), id: z.string().min(1) }),
+  z.object({ type: z.literal('sources/health') }),
 ]) as z.ZodType<Request>;

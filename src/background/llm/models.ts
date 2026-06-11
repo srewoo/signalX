@@ -52,6 +52,11 @@ export const FALLBACK_MODELS: Readonly<Record<ProviderId, readonly ModelOption[]
     { id: 'openai/gpt-5-mini', label: 'gpt-5-mini' },
     { id: 'google/gemini-2.5-flash', label: 'gemini-2.5-flash' },
   ],
+  ollama: [
+    { id: 'llama3.2', label: 'llama3.2 (local)' },
+    { id: 'mistral', label: 'mistral (local)' },
+    { id: 'qwen2.5', label: 'qwen2.5 (local)' },
+  ],
 };
 
 function fallback(provider: ProviderId): ListModelsResult {
@@ -80,6 +85,10 @@ const geminiSchema = z.object({
 
 const openrouterSchema = z.object({
   data: z.array(z.object({ id: z.string(), name: z.string().optional() })),
+});
+
+const ollamaSchema = z.object({
+  models: z.array(z.object({ name: z.string() })),
 });
 
 // ───────────────────────── Pure parsers / filters ─────────────────────────
@@ -114,6 +123,13 @@ export function parseGeminiModels(json: unknown): ModelOption[] {
       const id = m.name.replace(/^models\//, '');
       return { id, label: m.displayName ?? id };
     });
+}
+
+/** Locally pulled Ollama models from /api/tags. */
+export function parseOllamaModels(json: unknown): ModelOption[] {
+  const parsed = ollamaSchema.safeParse(json);
+  if (!parsed.success) return [];
+  return parsed.data.models.map((m) => ({ id: m.name, label: `${m.name} (local)` }));
 }
 
 const OPENROUTER_PREFIXES = ['anthropic/', 'openai/', 'google/', 'meta-llama/'];
@@ -160,6 +176,11 @@ const FETCHERS: Record<ProviderId, ProviderFetcher> = {
     url: 'https://openrouter.ai/api/v1/models',
     headers: (key) => ({ authorization: `Bearer ${key}` }),
     parse: parseOpenRouterModels,
+  },
+  ollama: {
+    url: 'http://localhost:11434/api/tags',
+    headers: () => ({}), // local daemon — keyless
+    parse: parseOllamaModels,
   },
 };
 

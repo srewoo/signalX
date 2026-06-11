@@ -59,6 +59,7 @@ function pageInputs(): Record<string, string> {
   const inputs: Record<string, string> = {
     panel: resolve(root, 'src/panel/panel.html'),
     background: resolve(root, 'src/background/index.ts'),
+    offscreen: resolve(root, 'src/offscreen/offscreen.html'),
   };
   const pages: Record<string, string> = {
     help: resolve(root, 'src/panel/pages/help.html'),

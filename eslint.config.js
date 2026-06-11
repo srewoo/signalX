@@ -10,8 +10,15 @@ export default tseslint.config(
     languageOptions: {
       parserOptions: {
         projectService: {
-          // Root config files live outside tsconfig's include set.
-          allowDefaultProject: ['eslint.config.js', 'vite.config.ts', 'vitest.config.ts'],
+          // Root config files and the Playwright suite live outside the root
+          // tsconfig's include set (test/e2e has its own tsconfig for Node types).
+          allowDefaultProject: [
+            'eslint.config.js',
+            'vite.config.ts',
+            'vitest.config.ts',
+            'playwright.config.ts',
+            'test/e2e/*.ts',
+          ],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -29,9 +36,10 @@ export default tseslint.config(
     },
   },
   {
-    // Build/tooling configs run outside the tsconfig project — syntax-only
-    // linting there (type-aware rules can't resolve their imports).
-    files: ['eslint.config.js', 'vite.config.ts', 'vitest.config.ts'],
+    // Build/tooling configs and the E2E suite run outside the root tsconfig
+    // project — syntax-only linting there (type-aware rules can't resolve
+    // their imports through the default project).
+    files: ['eslint.config.js', 'vite.config.ts', 'vitest.config.ts', 'playwright.config.ts', 'test/e2e/**/*.ts'],
     ...tseslint.configs.disableTypeChecked,
   },
   {

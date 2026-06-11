@@ -22,6 +22,7 @@ const DEFAULTS: Record<ProviderId, Price> = {
   openai: { inPerM: 1.25, outPerM: 10 },
   gemini: { inPerM: 2, outPerM: 12 },
   openrouter: { inPerM: 1.25, outPerM: 10 },
+  ollama: { inPerM: 0, outPerM: 0 }, // local inference — no API spend
 };
 
 const MODEL_PRICES: Record<string, Price> = {
@@ -43,16 +44,40 @@ export function estTokens(text: string): number {
   return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
-/** Estimated USD cost for a request given prompt + completion text. */
+/** USD cost from REAL token counts reported by the provider. */
+export function costFromTokens(
+  provider: ProviderId,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  const price = MODEL_PRICES[model] ?? DEFAULTS[provider];
+  const cost =
+    (inputTokens / 1_000_000) * price.inPerM + (outputTokens / 1_000_000) * price.outPerM;
+  return Math.round(cost * 1_000_000) / 1_000_000;
+}
+
+/** Estimated USD cost for a request given prompt + completion text (fallback). */
 export function estCostUsd(
   provider: ProviderId,
   model: string,
   promptText: string,
   completionText: string,
 ): number {
-  const price = MODEL_PRICES[model] ?? DEFAULTS[provider];
-  const inTokens = estTokens(promptText);
-  const outTokens = estTokens(completionText);
-  const cost = (inTokens / 1_000_000) * price.inPerM + (outTokens / 1_000_000) * price.outPerM;
-  return Math.round(cost * 1_000_000) / 1_000_000;
+  return costFromTokens(provider, model, estTokens(promptText), estTokens(completionText));
+}
+
+/**
+ * Best-available cost: real provider-reported usage when present, otherwise
+ * the chars/4 estimate. All generation paths should use this.
+ */
+export function bestCostUsd(
+  provider: ProviderId,
+  model: string,
+  promptText: string,
+  completionText: string,
+  usage?: { readonly inputTokens: number; readonly outputTokens: number },
+): number {
+  if (usage) return costFromTokens(provider, model, usage.inputTokens, usage.outputTokens);
+  return estCostUsd(provider, model, promptText, completionText);
 }
