@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SignalX",
-  "version": "1.4.0",
+  "version": "1.5",
   "description": "Multi-source news aggregation with BYOK AI summaries and source comparison.",
   "minimum_chrome_version": "114",
   "permissions": [
