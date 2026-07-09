@@ -7,6 +7,8 @@ import { customFeedSchema } from './schemas';
 
 const KEY = '__signalx_customfeeds_v1';
 export const MAX_CUSTOM_FEEDS = 20;
+/** Prefix stamped onto every custom-feed id (and thus each article's sourceId). */
+export const CUSTOM_FEED_ID_PREFIX = 'cf_';
 
 const listSchema = z.array(customFeedSchema);
 

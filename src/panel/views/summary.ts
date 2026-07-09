@@ -28,8 +28,11 @@ interface Session {
   partial: Partial<Record<keyof SummarySections, string>>;
 }
 
+const PANEL_ID = 'sum-panel';
+
 export function renderSummary(root: HTMLElement, ctx: AppContext, cluster: StoryCluster, type: SummaryType): void {
-  const content = el('div', { class: 'content' });
+  // The streamed/complete body is the single tabpanel the length tabs control.
+  const content = el('div', { class: 'content', id: PANEL_ID, role: 'tabpanel', tabindex: 0 });
   const stopBtn = el('button', { class: 'stop-btn', 'aria-label': 'Stop generating', onClick: () => session.controller?.stop() }, [icon('square', 14), el('span', {}, ['Stop'])]);
   const session: Session = { content, ctx, cluster, stopBtn, type, controller: undefined, partial: {} };
 
@@ -38,29 +41,67 @@ export function renderSummary(root: HTMLElement, ctx: AppContext, cluster: Story
   // detached DOM.
   onLeave(() => session.controller?.stop());
 
-  render(root, backbar('Back', () => { session.controller?.stop(); navigate({ view: 'feed' }); }, stopBtn), content);
+  render(root, plainBar(session), content);
   void start(session);
+}
+
+/** Top bar without the Stop control (keyless / cached / complete / error states). */
+function plainBar(s: Session): HTMLElement {
+  return backbar('Back', () => { s.controller?.stop(); navigate({ view: 'feed' }); });
+}
+
+/**
+ * Top bar WITH the Stop control. The stop button lives in the header so it is
+ * (re)mounted on every stream — including a regenerate after completion — and
+ * removed when the header is replaced on done/error. (A stopBtn detached by the
+ * completion bar was the regenerate-with-no-Stop bug.)
+ */
+function streamingBar(s: Session): HTMLElement {
+  return backbar('Back', () => { s.controller?.stop(); navigate({ view: 'feed' }); }, s.stopBtn);
+}
+
+/** Swap the panel's top bar in place. */
+function setHeader(bar: HTMLElement): void {
+  const head = document.getElementById('app')?.querySelector('header');
+  if (head) head.replaceWith(bar);
 }
 
 function header(s: Session): HTMLElement {
   return el('h3', { class: 'summary-title' }, [s.cluster.headline]);
 }
 
+/** Length tabs — WAI-ARIA tabs with manual activation (arrows move focus; Enter/click activates). */
 function tabs(s: Session): HTMLElement {
-  const items = SUMMARY_TABS.map((t) =>
-    el('button', {
-      class: t.type === s.type ? 'sum-tab on' : 'sum-tab',
+  const btns: HTMLButtonElement[] = [];
+  const focusTab = (idx: number): void => {
+    btns.forEach((b, j) => { b.tabIndex = j === idx ? 0 : -1; });
+    btns[idx]?.focus();
+  };
+  SUMMARY_TABS.forEach((t, i) => {
+    const selected = t.type === s.type;
+    const b = el('button', {
+      class: selected ? 'sum-tab on' : 'sum-tab',
       role: 'tab',
-      'aria-selected': t.type === s.type,
+      id: `sum-tab-${t.type}`,
+      'aria-selected': selected,
+      tabindex: selected ? 0 : -1,
       onClick: () => {
         if (t.type === s.type) return;
         s.controller?.stop();
         s.type = t.type;
         void start(s);
       },
-    }, [t.label]),
-  );
-  return el('div', { class: 'sum-tabs', role: 'tablist' }, items);
+      onKeyDown: (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const dir = e.key === 'ArrowRight' ? 1 : -1;
+        focusTab((i + dir + SUMMARY_TABS.length) % SUMMARY_TABS.length);
+      },
+    }, [t.label]);
+    b.setAttribute('aria-controls', PANEL_ID);
+    btns.push(b);
+  });
+  return el('div', { class: 'sum-tabs', role: 'tablist', 'aria-label': 'Summary length' }, btns);
 }
 
 /** Original-coverage list shown on the keyless summary screen. */
@@ -89,11 +130,11 @@ async function start(s: Session): Promise<void> {
   if (!s.ctx.hasProvider) {
     // Keyless mode must never be a dead end: show the original coverage so the
     // story is still fully readable without an AI key.
+    setHeader(plainBar(s));
     render(s.content, header(s), errorCard(
       { code: 'NO_KEY', message: 'Add an AI key in Settings to generate summaries. Headlines and search work without one.' },
       { onUpdateKey: () => navigate({ view: 'settings' }) },
     ), keylessSources(s));
-    s.stopBtn.style.display = 'none';
     return;
   }
 
@@ -102,17 +143,18 @@ async function start(s: Session): Promise<void> {
   // Bail if the user navigated away while the cache lookup was in flight.
   if (navEpoch() !== e) return;
   if (cached.ok && cached.value) {
-    s.stopBtn.style.display = 'none';
     renderComplete(s, cached.value);
     return;
   }
 
-  s.stopBtn.style.display = '';
   renderStreaming(s);
 }
 
 function renderStreaming(s: Session): void {
   s.partial = {};
+  // (Re)mount the Stop control for this stream — this is what makes Stop
+  // reappear when regenerating from a completed summary.
+  setHeader(streamingBar(s));
   const cursor = el('span', { class: 'cursor' });
   // Announce streamed text to assistive tech as it fills in.
   const whatHappenedP = el('p', { 'aria-live': 'polite' }, [cursor]);
@@ -135,14 +177,16 @@ function renderStreaming(s: Session): void {
     { type: 'stream/start', clusterId: s.cluster.id, summaryType: s.type, cluster: s.cluster },
     {
       onDelta: (section, text) => {
-        s.partial[section] = (s.partial[section] ?? '') + text;
+        // The background emits the FULL progressively-parsed "whatHappened" text
+        // each time (not an increment), so replace — appending would duplicate.
+        s.partial[section] = text;
         if (section === 'whatHappened') {
-          whatHappenedP.replaceChildren(document.createTextNode(s.partial.whatHappened ?? ''), cursor);
+          whatHappenedP.replaceChildren(document.createTextNode(text), cursor);
         }
       },
-      onDone: (summary) => { s.stopBtn.style.display = 'none'; renderComplete(s, summary); },
+      onDone: (summary) => renderComplete(s, summary),
       onError: (error) => {
-        s.stopBtn.style.display = 'none';
+        setHeader(plainBar(s));
         render(s.content, header(s), tabs(s), errorCard(error, errorActions(s)));
       },
     },
@@ -150,9 +194,7 @@ function renderStreaming(s: Session): void {
 }
 
 function renderComplete(s: Session, summary: Summary): void {
-  const root = document.getElementById('app');
-  const head = root?.querySelector('header');
-  if (head) head.replaceWith(completeBar(s, summary));
+  setHeader(completeBar(s, summary));
 
   render(
     s.content,

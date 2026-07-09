@@ -9,6 +9,13 @@ export const COUNTRIES: readonly { code: CountryCode; name: string }[] = [
   { code: 'AU', name: 'Australia' },
   { code: 'SG', name: 'Singapore' },
   { code: 'AE', name: 'UAE' },
+  { code: 'CA', name: 'Canada' },
+  { code: 'IE', name: 'Ireland' },
+  { code: 'DE', name: 'Germany' },
+  { code: 'FR', name: 'France' },
+  { code: 'JP', name: 'Japan' },
+  { code: 'BR', name: 'Brazil' },
+  { code: 'ZA', name: 'South Africa' },
   { code: 'GLOBAL', name: 'Global' },
 ];
 

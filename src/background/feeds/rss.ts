@@ -25,13 +25,34 @@ function tagContent(block: string, tag: string): string | null {
   return m && m[1] !== undefined ? m[1] : null;
 }
 
-/** Atom <link href="..."/> or RSS <link>...</link>. */
+const LINK_TAG_RE = /<link\b[^>]*?(?:\/>|>[\s\S]*?<\/link>)/gi;
+
+/**
+ * The article URL. Atom entries commonly carry several <link> elements
+ * (rel="alternate", "self", "edit", "replies", enclosures); only rel="alternate"
+ * (or a link with no rel) is the article — picking the first href blindly can
+ * return a self/edit/enclosure URL. RSS uses a single <link>text</link> form.
+ */
 function extractLink(block: string): string | null {
-  const hrefRe = /<link\b[^>]*href=["']([^"']+)["'][^>]*\/?>/i;
-  const hrefM = hrefRe.exec(block);
-  if (hrefM && hrefM[1]) return hrefM[1];
-  const textLink = tagContent(block, 'link');
-  return textLink ? textLink.trim() : null;
+  LINK_TAG_RE.lastIndex = 0;
+  let fallback: string | null = null;
+  let tag: RegExpExecArray | null;
+  while ((tag = LINK_TAG_RE.exec(block)) !== null) {
+    const el = tag[0];
+    const href = /\bhref=["']([^"']+)["']/i.exec(el)?.[1];
+    if (!href) {
+      // RSS <link>https://…</link> text form — remember as a fallback.
+      if (fallback === null) {
+        const text = tagContent(el, 'link');
+        if (text) fallback = text.trim();
+      }
+      continue;
+    }
+    const rel = /\brel=["']([^"']+)["']/i.exec(el)?.[1]?.toLowerCase();
+    if (!rel || rel === 'alternate') return href; // the article link
+    // rel="self"/"edit"/"replies"/enclosure/… — not the article; keep looking.
+  }
+  return fallback;
 }
 
 function decodeNumeric(code: string, radix: number): string {
@@ -97,7 +118,14 @@ export function parseFeed(
     let url = decodeEntities(rawLink);
     if (!title || !/^https?:\/\//i.test(url)) continue;
 
-    const rawDesc = tagContent(block, 'description') ?? tagContent(block, 'summary');
+    // Snippet source, in preference order: RSS <description>, Atom <summary>,
+    // then the full-content variants (RSS <content:encoded>, Atom <content>) for
+    // feeds that ship only full content and no short description.
+    const rawDesc =
+      tagContent(block, 'description') ??
+      tagContent(block, 'summary') ??
+      tagContent(block, 'content:encoded') ??
+      tagContent(block, 'content');
     // Google News links are redirects; swap in the real publisher URL when the
     // description anchor exposes one (best-effort — see canonical.ts).
     const viaGoogleNews = isGoogleNewsRedirect(url);

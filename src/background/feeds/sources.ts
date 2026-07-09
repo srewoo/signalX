@@ -13,7 +13,6 @@ import {
   IE_CATEGORY,
   NDTV_CATEGORY,
   NYT_CATEGORY,
-  SMH_CATEGORY,
   ST_CATEGORY,
   TOI_FEED_IDS,
   WSJ_CATEGORY,
@@ -121,12 +120,10 @@ export const SOURCES: readonly FeedSource[] = [
     countries: ['AU'],
     url: (_country, category) => ABC_AU_CATEGORY[category] ?? null,
   },
-  {
-    sourceId: 'smh',
-    sourceName: 'Sydney Morning Herald',
-    countries: ['AU'],
-    url: (_country, category) => SMH_CATEGORY[category] ?? null,
-  },
+  // Sydney Morning Herald dropped 2026-07: every www.smh.com.au/rss/*.xml feed
+  // times out / connection-resets from all regions (verified via the feed
+  // monitor and curl) — a hard block, not a transient outage. AU still has ABC
+  // and The Guardian (AU edition).
   // ── India ──
   {
     sourceId: 'toi',

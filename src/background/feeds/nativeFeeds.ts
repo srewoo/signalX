@@ -90,14 +90,9 @@ export const GUARDIAN_CATEGORY: Partial<Record<Category, string>> = {
   world: 'https://www.theguardian.com/world/rss',
 };
 
-export const SMH_CATEGORY: Partial<Record<Category, string>> = {
-  top: 'https://www.smh.com.au/rss/feed.xml',
-  tech: 'https://www.smh.com.au/rss/technology.xml',
-  business: 'https://www.smh.com.au/rss/business.xml',
-  politics: 'https://www.smh.com.au/rss/politics/federal.xml',
-  sports: 'https://www.smh.com.au/rss/sport.xml',
-  world: 'https://www.smh.com.au/rss/world.xml',
-};
+// Sydney Morning Herald feeds (www.smh.com.au/rss/*.xml) were dropped 2026-07:
+// they time out / connection-reset from every region tested. Removed rather
+// than kept as guesses — see the HARD RULE in sources.ts.
 
 export const ABC_AU_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://www.abc.net.au/news/feed/51120/rss.xml',
@@ -188,4 +183,113 @@ export const ARSTECHNICA_CATEGORY: Partial<Record<Category, string>> = {
 };
 export const HACKERNEWS_CATEGORY: Partial<Record<Category, string>> = {
   tech: 'https://hnrss.org/frontpage',
+};
+
+// ── 2026-07 expansion: CA, IE, DE, FR, JP, BR, ZA (all URLs verified live) ──
+
+/** CBC webfeed catalogue — the fullest of the new sources (all six categories). */
+export const CBC_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.cbc.ca/webfeed/rss/rss-topstories',
+  tech: 'https://www.cbc.ca/webfeed/rss/rss-technology',
+  business: 'https://www.cbc.ca/webfeed/rss/rss-business',
+  politics: 'https://www.cbc.ca/webfeed/rss/rss-politics',
+  sports: 'https://www.cbc.ca/webfeed/rss/rss-sports',
+  world: 'https://www.cbc.ca/webfeed/rss/rss-world',
+};
+
+/** Global News (Canada) WordPress section feeds; no tech/sports feed. */
+export const GLOBALNEWS_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://globalnews.ca/feed/',
+  business: 'https://globalnews.ca/money/feed/',
+  politics: 'https://globalnews.ca/politics/feed/',
+  world: 'https://globalnews.ca/world/feed/',
+};
+
+/** RTÉ (Ireland); rss/world.xml 404s — world left to global sources. */
+export const RTE_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.rte.ie/rss/news.xml',
+  business: 'https://www.rte.ie/rss/business.xml',
+};
+
+/** The Irish Times cmlink firehose — top only. */
+export const IRISHTIMES_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.irishtimes.com/cmlink/news-1.1319192',
+};
+
+/** TheJournal.ie WordPress firehose — top only. */
+export const THEJOURNAL_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.thejournal.ie/feed/',
+};
+
+/** Der Spiegel; international feed is English and world-focused. */
+export const SPIEGEL_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.spiegel.de/schlagzeilen/tops/index.rss',
+  world: 'https://www.spiegel.de/international/index.rss',
+};
+
+/** Tagesschau (Germany) single firehose — top only. */
+export const TAGESSCHAU_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.tagesschau.de/index~rss2.xml',
+};
+
+/** Die Zeit (Germany) single firehose — top only. */
+export const ZEIT_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://newsfeed.zeit.de/index',
+};
+
+/** France 24 English edition firehose — top only. */
+export const FRANCE24_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.france24.com/en/rss',
+};
+
+/** Le Monde (France) front-page feed — top only. */
+export const LEMONDE_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.lemonde.fr/rss/une.xml',
+};
+
+/** Libération (France) Arc outbound feed — top only. */
+export const LIBERATION_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.liberation.fr/arc/outboundfeeds/rss/?outputType=xml',
+};
+
+/** The Japan Times (English); section feeds 403 — top only. */
+export const JAPANTIMES_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://www.japantimes.co.jp/feed/',
+};
+
+/** Nikkei Asia (English) firehose — top only. */
+export const NIKKEI_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://asia.nikkei.com/rss/feed/nar',
+};
+
+/** Japan Today (English) firehose — top only. */
+export const JAPANTODAY_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://japantoday.com/feed',
+};
+
+/** Folha de S.Paulo (Brazil, Portuguese) section feeds — the richest BR source. */
+export const FOLHA_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://feeds.folha.uol.com.br/emcimadahora/rss091.xml',
+  tech: 'https://feeds.folha.uol.com.br/tec/rss091.xml',
+  business: 'https://feeds.folha.uol.com.br/mercado/rss091.xml',
+  politics: 'https://feeds.folha.uol.com.br/poder/rss091.xml',
+  world: 'https://feeds.folha.uol.com.br/mundo/rss091.xml',
+};
+
+/** Agência Brasil (public broadcaster) firehose — top only. */
+export const AGENCIABRASIL_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://agenciabrasil.ebc.com.br/rss.xml',
+};
+
+/**
+ * News24 (South Africa) via the capi24 feed host; sports feed is empty.
+ * SABC News was evaluated but dropped 2026-07: sabcnews.com/sabcnews/feed
+ * consistently returns HTTP 503 to automated clients under both header
+ * profiles — a hard block, not a transient outage. News24 covers ZA.
+ */
+export const NEWS24_CATEGORY: Partial<Record<Category, string>> = {
+  top: 'https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss',
+  business: 'https://feeds.capi24.com/v1/Search/articles/fin24/Economy/rss',
+  politics: 'https://feeds.capi24.com/v1/Search/articles/news24/Politics/rss',
+  world: 'https://feeds.capi24.com/v1/Search/articles/news24/World/rss',
 };

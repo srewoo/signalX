@@ -198,4 +198,47 @@ describe('parseFeed', () => {
     const out = parseFeed(xml, 'src', 'Source');
     expect(out[0]!.snippet).toBeUndefined();
   });
+
+  it('should pick the rel="alternate" link when an Atom entry has multiple links', () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+      <title>Multi-link entry</title>
+      <link rel="self" href="https://example.com/feed/self"/>
+      <link rel="edit" href="https://example.com/edit"/>
+      <link rel="alternate" href="https://example.com/real-article"/>
+      <published>2026-06-01T08:00:00Z</published>
+    </entry></feed>`;
+    const out = parseFeed(xml, 'src', 'Source');
+    expect(out).toHaveLength(1);
+    expect(out[0]!.url).toBe('https://example.com/real-article');
+  });
+
+  it('should skip rel="self" and use a following relless link when no alternate exists', () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+      <title>Self first</title>
+      <link rel="self" href="https://example.com/self"/>
+      <link href="https://example.com/article"/>
+    </entry></feed>`;
+    const out = parseFeed(xml, 'src', 'Source');
+    expect(out[0]!.url).toBe('https://example.com/article');
+  });
+
+  it('should use Atom <content> for the snippet when there is no description or summary', () => {
+    const xml = `<feed xmlns="http://www.w3.org/2005/Atom"><entry>
+      <title>Content only</title>
+      <link rel="alternate" href="https://example.com/content-only"/>
+      <content type="html">The full article body lives here.</content>
+    </entry></feed>`;
+    const out = parseFeed(xml, 'src', 'Source');
+    expect(out[0]!.snippet).toBe('The full article body lives here.');
+  });
+
+  it('should use RSS <content:encoded> for the snippet when description is absent', () => {
+    const xml = `<rss><channel><item>
+      <title>Encoded content</title>
+      <link>https://example.com/enc</link>
+      <content:encoded><![CDATA[Rich HTML body text.]]></content:encoded>
+    </item></channel></rss>`;
+    const out = parseFeed(xml, 'src', 'Source');
+    expect(out[0]!.snippet).toBe('Rich HTML body text.');
+  });
 });

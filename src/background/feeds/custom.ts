@@ -2,6 +2,7 @@ import type { CustomFeed, Result } from '../../shared/contracts';
 import { stableHash } from '../hash';
 import { appError, err, ok } from '../result';
 import {
+  CUSTOM_FEED_ID_PREFIX,
   MAX_CUSTOM_FEEDS,
   listCustomFeeds,
   saveCustomFeeds,
@@ -24,7 +25,7 @@ export async function addCustomFeed(url: string, name: string): Promise<Result<C
   if (feeds.some((f) => f.url === url)) {
     return err(appError('INTERNAL', 'That feed is already added.'));
   }
-  const id = `cf_${stableHash(url)}`;
+  const id = `${CUSTOM_FEED_ID_PREFIX}${stableHash(url)}`;
   const probe = await fetchFeed(url, id, name);
   if (probe.failed || probe.articles.length === 0) {
     return err(

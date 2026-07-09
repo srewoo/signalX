@@ -28,8 +28,10 @@ export function normalizeQuery(query: string): string {
   return query.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function cacheKey(query: string, model: string): string {
-  return `${normalizeQuery(query)}::${model}`;
+// `language` is part of the key so switching AI output language regenerates the
+// overview in the new language instead of returning the cached prior-language one.
+function cacheKey(query: string, model: string, language: string): string {
+  return `${normalizeQuery(query)}::${model}::${language}`;
 }
 
 async function readMap(): Promise<Record<string, z.infer<typeof entrySchema>>> {
@@ -43,10 +45,11 @@ async function readMap(): Promise<Record<string, z.infer<typeof entrySchema>>> {
 export async function readOverviewCache(
   query: string,
   model: string,
+  language: string,
   now = Date.now(),
 ): Promise<OverviewCacheHit | null> {
   const map = await readMap();
-  const entry = map[cacheKey(query, model)];
+  const entry = map[cacheKey(query, model, language)];
   if (!entry) return null;
   const ts = Date.parse(entry.at) || 0;
   if (now - ts > TTL_MS) return null;
@@ -57,12 +60,13 @@ export async function readOverviewCache(
 export async function writeOverviewCache(
   query: string,
   model: string,
+  language: string,
   overview: string,
   now = Date.now(),
 ): Promise<void> {
   await withSerializedWrite(OVERVIEW_KEY, async () => {
     const map = await readMap();
-    const key = cacheKey(query, model);
+    const key = cacheKey(query, model, language);
     // Re-insert at the end (delete first) so refreshed entries count as newest.
     delete map[key];
     map[key] = { overview, model, at: new Date(now).toISOString() };

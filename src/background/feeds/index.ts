@@ -8,7 +8,9 @@ import type {
 import { appError, err, ok } from '../result';
 import { log } from '../logger';
 import { getProvider } from '../storage/settings';
+import { CUSTOM_FEED_ID_PREFIX } from '../storage/customFeeds';
 import { listCustomFeeds } from './custom';
+import { pinClusters } from './cluster';
 import { clusterSmart } from './embedCache';
 import { recordFetchOutcomes } from './health';
 import { fetchFeed } from './rss';
@@ -28,26 +30,41 @@ interface AggregateResult {
   readonly anyOk: boolean;
 }
 
+/** A cluster is "custom" if any of its articles came from a user-added feed. */
+function hasCustomArticle(cluster: StoryCluster): boolean {
+  return cluster.articles.some((a) => a.sourceId.startsWith(CUSTOM_FEED_ID_PREFIX));
+}
+
 /** Fetch every source for a country/category in parallel; tolerate partial failure. */
 async function aggregate(country: CountryCode, category: Category): Promise<AggregateResult> {
   const sources = sourcesFor(country);
-  // User-added feeds participate in `top` for every country.
+  // User-added feeds participate in `top` for every country. They lead the job
+  // list so that when the same story arrives from both a native source and a
+  // custom feed, the custom copy wins the canonical-url dedup below.
   const custom = category === 'top' ? await listCustomFeeds() : [];
   const jobs = [
+    ...custom.map((f) => ({ id: f.id, name: f.name, url: f.url })),
     ...sources
       .map((s) => ({ id: s.sourceId, name: s.sourceName, url: s.url(country, category) }))
       .filter((s): s is { id: string; name: string; url: string } => s.url !== null),
-    ...custom.map((f) => ({ id: f.id, name: f.name, url: f.url })),
   ];
   const results = await Promise.all(jobs.map((j) => fetchFeed(j.url, j.id, j.name)));
   const articles: Article[] = [];
   const outcomes = new Map<string, boolean>();
+  // The same story often appears in several feeds (e.g. a native feed and a
+  // Google-News-proxied source). Their canonical URLs hash to one id — dedup on
+  // it here so a cluster can't hold the same article twice.
+  const seen = new Set<string>();
   let anyOk = false;
   results.forEach((r, i) => {
     const job = jobs[i];
     if (job) outcomes.set(job.id, !r.failed);
     if (!r.failed) anyOk = true;
-    articles.push(...r.articles);
+    for (const a of r.articles) {
+      if (seen.has(a.id)) continue;
+      seen.add(a.id);
+      articles.push(a);
+    }
   });
   // Health ledger is advisory — fire and forget.
   void recordFetchOutcomes(outcomes);
@@ -102,9 +119,14 @@ export async function getFeed(
   if (mode === 'lexical' && provider) {
     log.warn('clustering mode', { scope, mode });
   }
+  // In `top`, pin clusters that include a user-added feed's article to the head
+  // of the list so custom sources surface first (still newest-first among
+  // themselves). Other categories carry no custom articles, so this is a no-op.
+  const ordered =
+    category === 'top' ? pinClusters(clusters, hasCustomArticle) : clusters;
   const fetchedAt = new Date().toISOString();
-  await writeFeedCache(scope, clusters, fetchedAt);
-  return ok({ clusters, fetchedAt, fromCache: false });
+  await writeFeedCache(scope, ordered, fetchedAt);
+  return ok({ clusters: ordered, fetchedAt, fromCache: false });
 }
 
 /** Trending topics for a country, derived from the cached/fresh top feed. */

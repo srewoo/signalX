@@ -6,7 +6,21 @@
 
 // ───────────────────────── Domain ─────────────────────────
 
-export type CountryCode = 'IN' | 'US' | 'GB' | 'AU' | 'SG' | 'AE' | 'GLOBAL';
+export type CountryCode =
+  | 'IN'
+  | 'US'
+  | 'GB'
+  | 'AU'
+  | 'SG'
+  | 'AE'
+  | 'CA'
+  | 'IE'
+  | 'DE'
+  | 'FR'
+  | 'JP'
+  | 'BR'
+  | 'ZA'
+  | 'GLOBAL';
 
 export type Category =
   | 'top'

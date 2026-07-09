@@ -18,6 +18,9 @@ interface RunResult {
  * 429, single retry on 5xx/timeout, no retry on key/billing errors. onDelta is
  * only forwarded from the final (successful) attempt's perspective — partial
  * deltas from a failed attempt are discarded by resetting the accumulator.
+ * onRetry fires once per retry (before the fresh attempt) so a consumer that
+ * accumulates deltas across calls can reset its own buffer — otherwise a
+ * mid-stream failure leaves a half-response concatenated with the retry.
  */
 export async function streamWithRetry(
   settings: ProviderSettings,
@@ -26,6 +29,7 @@ export async function streamWithRetry(
   maxTokens: number,
   onDelta: OnDelta,
   external?: AbortSignal,
+  onRetry?: () => void,
 ): Promise<Result<RunResult>> {
   const client = clientFor(settings.provider);
   let attempt = 0;
@@ -76,6 +80,7 @@ export async function streamWithRetry(
     await delay(backoffMs(attempt, res.error.retryAfterSec), external);
     if (external?.aborted) return err(res.error); // cancelled during backoff
     attempt++;
+    onRetry?.(); // fresh attempt begins — let the consumer reset its accumulator
   }
 }
 

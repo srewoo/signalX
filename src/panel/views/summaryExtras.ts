@@ -37,7 +37,7 @@ export function exportButton(cluster: StoryCluster, summary: Summary): HTMLButto
         setTimeout(() => setText(label, 'Export'), 1500);
       })
       .catch(() => setText(label, 'Copy failed'));
-  } }, [icon('bookmark', 15), label]);
+  } }, [icon('share', 15), label]);
   return btn;
 }
 

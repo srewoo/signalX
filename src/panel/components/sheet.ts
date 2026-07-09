@@ -40,10 +40,39 @@ export function openSheet(title: string, body: readonly HTMLElement[]): SheetHan
   // capture-phase document keydown listener (and the detached focus ref) leak.
   onLeave(close);
 
+  // Keep Tab focus cycling within the sheet: an aria-modal dialog must not let
+  // focus escape to the inert content behind the scrim.
+  const trapTab = (e: KeyboardEvent): void => {
+    const focusable = [
+      ...sheet.querySelectorAll<HTMLElement>(
+        'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((n) => !n.hasAttribute('disabled'));
+    if (focusable.length === 0) {
+      e.preventDefault();
+      return;
+    }
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    const active = document.activeElement;
+    if (!(active instanceof HTMLElement) || !sheet.contains(active)) {
+      e.preventDefault();
+      first.focus();
+    } else if (e.shiftKey && active === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && active === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
   const onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       close();
+    } else if (e.key === 'Tab') {
+      trapTab(e);
     }
   };
 

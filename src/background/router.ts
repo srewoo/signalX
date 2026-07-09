@@ -76,9 +76,11 @@ export async function route(req: Request): Promise<Result<unknown>> {
     case 'search/query':
       return search(req.query, req.country);
     case 'summary/get': {
-      const provider = await getProvider();
+      const [provider, prefs] = await Promise.all([getProvider(), getPrefs()]);
       const cached = provider
-        ? await readSummaryCache(req.clusterId, req.summaryType, provider.provider, provider.model)
+        ? await readSummaryCache(
+            req.clusterId, req.summaryType, provider.provider, provider.model, prefs.summaryLanguage,
+          )
         : null;
       return ok(cached);
     }

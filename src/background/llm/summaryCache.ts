@@ -20,10 +20,19 @@ const MAX_ENTRIES = 200;
 
 const mapSchema = z.record(cachedSummarySchema);
 
-function entryKey(clusterId: string, type: SummaryType, provider: ProviderId, model: string): string {
+function entryKey(
+  clusterId: string,
+  type: SummaryType,
+  provider: ProviderId,
+  model: string,
+  language: string,
+): string {
   // PROMPT_VERSION is part of the key so a prompt change invalidates stale
   // cached summaries instead of serving the old wording for up to the TTL.
-  return `${PROMPT_VERSION}:${provider}:${model}:${type}:${clusterId}`;
+  // `language` is part of the key so switching the AI output language yields a
+  // fresh generation in the new language instead of the cached prior-language
+  // one (the summary text differs by language; the cluster/model do not).
+  return `${PROMPT_VERSION}:${provider}:${model}:${type}:${language}:${clusterId}`;
 }
 
 async function readMap(): Promise<Record<string, z.infer<typeof cachedSummarySchema>>> {
@@ -39,10 +48,11 @@ export async function readSummaryCache(
   type: SummaryType,
   provider: ProviderId,
   model: string,
+  language: string,
   now = Date.now(),
 ): Promise<Summary | null> {
   const map = await readMap();
-  const entry = map[entryKey(clusterId, type, provider, model)];
+  const entry = map[entryKey(clusterId, type, provider, model, language)];
   if (!entry) return null;
   const ts = Date.parse(entry.generatedAt) || 0;
   if (now - ts > TTL_MS) return null;
@@ -53,11 +63,15 @@ export async function readSummaryCache(
  * Persist a summary. Best-effort: a quota/serialization failure is logged and
  * swallowed so it never fails the summary the caller already generated.
  */
-export async function writeSummaryCache(summary: Summary, provider: ProviderId): Promise<void> {
+export async function writeSummaryCache(
+  summary: Summary,
+  provider: ProviderId,
+  language: string,
+): Promise<void> {
   try {
     await withSerializedWrite(SUMMARY_KEY, async () => {
       const map = await readMap();
-      const k = entryKey(summary.clusterId, summary.type, provider, summary.model);
+      const k = entryKey(summary.clusterId, summary.type, provider, summary.model, language);
       // Re-insert at the end so refreshed entries count as most-recent.
       delete map[k];
       map[k] = summary;

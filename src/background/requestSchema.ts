@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Request } from '../shared/contracts';
+import type { Request, StreamStart } from '../shared/contracts';
 
 /** Runtime validation of incoming messages from the panel before dispatch. */
 
@@ -81,6 +81,18 @@ const savedItem = z.discriminatedUnion('kind', [
     summary,
   }),
 ]);
+
+/**
+ * Validates the StreamStart message on the summary-stream port. The port path
+ * bypasses the sendMessage requestSchema, so validate here too — in particular
+ * the optional `cluster` fallback, which the background otherwise trusts.
+ */
+export const streamStartSchema: z.ZodType<StreamStart> = z.object({
+  type: z.literal('stream/start'),
+  clusterId: z.string(),
+  summaryType,
+  cluster: cluster.optional(),
+}) as z.ZodType<StreamStart>;
 
 export const requestSchema: z.ZodType<Request> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('feed/get'), country, category }),

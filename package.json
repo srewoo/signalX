@@ -1,6 +1,7 @@
 {
   "name": "signalx",
-  "version": "1.5",
+  "version": "1.6",
+  "description": "AI-powered news aggregator with instant summaries. Stay on top of the headlines without reading every full article.",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,7 +11,7 @@
     "check": "npm run typecheck && npm run lint && npm run test",
     "test": "vitest run",
     "test:watch": "vitest",
-    "zip": "npm run build && rm -f signalx-v*.zip && cd dist && zip -r ../signalx-v1.4.zip . -x '.*'",
+    "zip": "npm run build && rm -f signalx-v*.zip && cd dist && zip -r \"../signalx-v$npm_package_version.zip\" . -x '.*'",
     "test:e2e": "playwright test"
   },
   "devDependencies": {

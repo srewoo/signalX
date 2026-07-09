@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { clusterArticles, tokenize } from '../../src/background/feeds/cluster';
-import type { Article } from '../../src/shared/contracts';
+import { clusterArticles, pinClusters, tokenize } from '../../src/background/feeds/cluster';
+import type { Article, StoryCluster } from '../../src/shared/contracts';
 
 const BASE = '2026-06-03T12:00:00.000Z';
 
@@ -220,5 +220,42 @@ describe('clusterArticles single-linkage', () => {
     const r1 = clusterAgglomerative(arts).map((c) => c.id);
     const r2 = clusterAgglomerative(arts).map((c) => c.id);
     expect(r1).toEqual(r2);
+  });
+});
+
+describe('pinClusters', () => {
+  function cluster(id: string, newestAt: string): StoryCluster {
+    return { id, headline: id, articles: [], newestAt };
+  }
+
+  it('should move matching clusters ahead of the rest when given a predicate', () => {
+    const a = cluster('a', '2026-06-03T12:00:00.000Z');
+    const b = cluster('b', '2026-06-03T11:00:00.000Z');
+    const c = cluster('c', '2026-06-03T10:00:00.000Z');
+    const out = pinClusters([a, b, c], (x) => x.id === 'c');
+    expect(out.map((x) => x.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('should preserve incoming order within each partition when pinning', () => {
+    // Already newest-first: pinned keep their newest-first order, so do the rest.
+    const a = cluster('a', '2026-06-03T12:00:00.000Z'); // pinned
+    const b = cluster('b', '2026-06-03T11:00:00.000Z'); // rest
+    const c = cluster('c', '2026-06-03T10:00:00.000Z'); // pinned
+    const out = pinClusters([a, b, c], (x) => x.id === 'a' || x.id === 'c');
+    expect(out.map((x) => x.id)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('should return the list unchanged when nothing matches', () => {
+    const a = cluster('a', '2026-06-03T12:00:00.000Z');
+    const b = cluster('b', '2026-06-03T11:00:00.000Z');
+    const out = pinClusters([a, b], () => false);
+    expect(out.map((x) => x.id)).toEqual(['a', 'b']);
+  });
+
+  it('should return the list unchanged when everything matches', () => {
+    const a = cluster('a', '2026-06-03T12:00:00.000Z');
+    const b = cluster('b', '2026-06-03T11:00:00.000Z');
+    const out = pinClusters([a, b], () => true);
+    expect(out.map((x) => x.id)).toEqual(['a', 'b']);
   });
 });

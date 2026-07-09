@@ -8,12 +8,12 @@ import type {
   SummaryType,
 } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
-import { checkBudget } from './budget';
+import { reserveBudget } from './budget';
 import { fetchClusterBodies } from '../extract/index';
 import { getPrefs } from '../storage/settings';
 import { recordUsage } from '../storage/usage';
 import { streamWithRetry } from './client';
-import { bestCostUsd } from './cost';
+import { bestCostUsd, costFromTokens, estTokens } from './cost';
 import {
   parseComparison,
   parseSummarySections,
@@ -48,64 +48,83 @@ export async function generateSummary(
   onWhatHappened: WhatHappenedListener,
   signal?: AbortSignal,
 ): Promise<Result<Summary>> {
-  const cached = await readSummaryCache(cluster.id, type, settings.provider, settings.model);
+  // Prefs (and thus the output language) must be resolved BEFORE the cache read:
+  // language is part of the cache key, so a summary generated in English must
+  // not satisfy a later request for the same cluster in Hindi.
+  const prefs = await getPrefs();
+  const cached = await readSummaryCache(
+    cluster.id, type, settings.provider, settings.model, prefs.summaryLanguage,
+  );
   if (cached) {
     onWhatHappened(cached.sections.whatHappened);
     return ok(cached);
   }
 
-  const budget = await checkBudget();
-  if (!budget.ok) return err(budget.error);
-
   // Deep summaries: full-article excerpts when the optional permission is
   // granted; an empty map degrades to the snippet-only prompt.
-  const [bodies, prefs] = await Promise.all([fetchClusterBodies(cluster), getPrefs()]);
+  const bodies = await fetchClusterBodies(cluster);
   const { system, user } = buildSummaryPrompt(cluster, type, {
     bodies,
     language: prefs.summaryLanguage,
   });
+
+  const maxTokens = SUMMARY_MAX_TOKENS[type];
+  const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), maxTokens);
+  const reservation = await reserveBudget(estUsd);
+  if (!reservation.ok) return err(reservation.error);
+
   const started = Date.now();
   let raw = '';
   let lastEmitted = '';
-  const res = await streamWithRetry(
-    settings,
-    system,
-    user,
-    SUMMARY_MAX_TOKENS[type],
-    (chunk) => {
-      raw += chunk;
-      const wh = progressiveWhatHappened(raw);
-      if (wh && wh !== lastEmitted) {
-        lastEmitted = wh;
-        onWhatHappened(wh);
-      }
-    },
-    signal,
-  );
-  if (!res.ok) return err(res.error);
+  try {
+    const res = await streamWithRetry(
+      settings,
+      system,
+      user,
+      maxTokens,
+      (chunk) => {
+        raw += chunk;
+        const wh = progressiveWhatHappened(raw);
+        if (wh && wh !== lastEmitted) {
+          lastEmitted = wh;
+          onWhatHappened(wh);
+        }
+      },
+      signal,
+      () => {
+        // Retry starting fresh: drop the failed attempt's partial so the
+        // progressive parser doesn't read two concatenated JSON responses.
+        raw = '';
+        lastEmitted = '';
+      },
+    );
+    if (!res.ok) return err(res.error);
 
-  // Aborted by the user mid-stream: never cache a truncated/partial summary.
-  // The caller (stream.ts) drops this result without posting, so the message
-  // is a guard-rail only and never reaches the user.
-  if (signal?.aborted) return err(appError('INTERNAL', 'Cancelled.'));
+    // Aborted by the user mid-stream: never cache a truncated/partial summary.
+    // The caller (stream.ts) drops this result without posting, so the message
+    // is a guard-rail only and never reaches the user.
+    if (signal?.aborted) return err(appError('INTERNAL', 'Cancelled.'));
 
-  const sections: SummarySections = parseSummarySections(res.value.text);
-  if (sections.whatHappened && sections.whatHappened !== lastEmitted) {
-    onWhatHappened(sections.whatHappened);
+    const sections: SummarySections = parseSummarySections(res.value.text);
+    if (sections.whatHappened && sections.whatHappened !== lastEmitted) {
+      onWhatHappened(sections.whatHappened);
+    }
+    const summary: Summary = {
+      clusterId: cluster.id,
+      type,
+      sections,
+      model: settings.model,
+      latencyMs: Date.now() - started,
+      estCostUsd: bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
+      cached: false,
+      generatedAt: new Date().toISOString(),
+    };
+    await recordUsage(summary.estCostUsd);
+    await writeSummaryCache(summary, settings.provider, prefs.summaryLanguage);
+    return ok(summary);
+  } finally {
+    reservation.value.release();
   }
-  const summary: Summary = {
-    clusterId: cluster.id,
-    type,
-    sections,
-    model: settings.model,
-    latencyMs: Date.now() - started,
-    estCostUsd: bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
-    cached: false,
-    generatedAt: new Date().toISOString(),
-  };
-  await recordUsage(summary.estCostUsd);
-  await writeSummaryCache(summary, settings.provider);
-  return ok(summary);
 }
 
 export interface OverviewResult {
@@ -126,31 +145,37 @@ export async function generateOverview(
   clusters: readonly StoryCluster[],
   settings: ProviderSettings,
 ): Promise<Result<OverviewResult>> {
-  const cached = await readOverviewCache(query, settings.model);
+  // Language is part of the cache key (see summary path) — resolve prefs first.
+  const prefs = await getPrefs();
+  const cached = await readOverviewCache(query, settings.model, prefs.summaryLanguage);
   if (cached) {
     return ok({ overview: cached.overview, model: cached.model, estCostUsd: 0, cached: true });
   }
 
-  const budget = await checkBudget();
-  if (!budget.ok) return err(budget.error);
-
-  const prefs = await getPrefs();
   const { system, user } = buildOverviewPrompt(query, clusters, {
     language: prefs.summaryLanguage,
   });
-  const res = await streamWithRetry(settings, system, user, OVERVIEW_MAX_TOKENS, () => {
-    /* overview is not streamed to the UI */
-  });
-  if (!res.ok) return err(res.error);
+  const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), OVERVIEW_MAX_TOKENS);
+  const reservation = await reserveBudget(estUsd);
+  if (!reservation.ok) return err(reservation.error);
 
-  const overview = stripJsonScaffolding(res.value.text).trim();
-  if (!overview) {
-    return err(appError('PROVIDER_ERROR', 'The model returned an empty overview. Try again.'));
+  try {
+    const res = await streamWithRetry(settings, system, user, OVERVIEW_MAX_TOKENS, () => {
+      /* overview is not streamed to the UI */
+    });
+    if (!res.ok) return err(res.error);
+
+    const overview = stripJsonScaffolding(res.value.text).trim();
+    if (!overview) {
+      return err(appError('PROVIDER_ERROR', 'The model returned an empty overview. Try again.'));
+    }
+    const estCostUsd = bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage);
+    await recordUsage(estCostUsd);
+    await writeOverviewCache(query, settings.model, prefs.summaryLanguage, overview);
+    return ok({ overview, model: settings.model, estCostUsd, cached: false });
+  } finally {
+    reservation.value.release();
   }
-  const estCostUsd = bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage);
-  await recordUsage(estCostUsd);
-  await writeOverviewCache(query, settings.model, overview);
-  return ok({ overview, model: settings.model, estCostUsd, cached: false });
 }
 
 /** Generate a source comparison (non-streamed; returns parsed result). */
@@ -158,19 +183,25 @@ export async function generateComparison(
   cluster: StoryCluster,
   settings: ProviderSettings,
 ): Promise<Result<SourceComparison>> {
-  const budget = await checkBudget();
-  if (!budget.ok) return err(budget.error);
   const [bodies, prefs] = await Promise.all([fetchClusterBodies(cluster), getPrefs()]);
   const { system, user } = buildComparePrompt(cluster, {
     bodies,
     language: prefs.summaryLanguage,
   });
-  const res = await streamWithRetry(settings, system, user, COMPARE_MAX_TOKENS, () => {
-    /* comparison is not streamed to the UI */
-  });
-  if (!res.ok) return err(res.error);
-  await recordUsage(
-    bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
-  );
-  return ok(parseComparison(res.value.text, cluster.id));
+  const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), COMPARE_MAX_TOKENS);
+  const reservation = await reserveBudget(estUsd);
+  if (!reservation.ok) return err(reservation.error);
+
+  try {
+    const res = await streamWithRetry(settings, system, user, COMPARE_MAX_TOKENS, () => {
+      /* comparison is not streamed to the UI */
+    });
+    if (!res.ok) return err(res.error);
+    await recordUsage(
+      bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
+    );
+    return ok(parseComparison(res.value.text, cluster.id));
+  } finally {
+    reservation.value.release();
+  }
 }

@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { SOURCES, sourcesFor, googleNewsSearch } from '../../src/background/feeds/sources';
 import type { Category, CountryCode } from '../../src/shared/contracts';
 
-const COUNTRIES: readonly CountryCode[] = ['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL'];
+const COUNTRIES: readonly CountryCode[] = [
+  'IN', 'US', 'GB', 'AU', 'SG', 'AE', 'CA', 'IE', 'DE', 'FR', 'JP', 'BR', 'ZA', 'GLOBAL',
+];
 const CATEGORIES: readonly Category[] = ['top', 'tech', 'business', 'politics', 'sports', 'world'];
 
 /** URLs that represent a publisher's general/home/top feed (never allowed for a category). */
@@ -23,6 +25,24 @@ const HOME_FEED_URLS = new Set([
   'https://www.straitstimes.com/news/singapore/rss.xml',
   'https://www.aljazeera.com/xml/rss/all.xml',
   'https://rss.dw.com/rdf/rss-en-all',
+  // 2026-07 expansion top/home feeds.
+  'https://www.cbc.ca/webfeed/rss/rss-topstories',
+  'https://globalnews.ca/feed/',
+  'https://www.rte.ie/rss/news.xml',
+  'https://www.irishtimes.com/cmlink/news-1.1319192',
+  'https://www.thejournal.ie/feed/',
+  'https://www.spiegel.de/schlagzeilen/tops/index.rss',
+  'https://www.tagesschau.de/index~rss2.xml',
+  'https://newsfeed.zeit.de/index',
+  'https://www.france24.com/en/rss',
+  'https://www.lemonde.fr/rss/une.xml',
+  'https://www.liberation.fr/arc/outboundfeeds/rss/?outputType=xml',
+  'https://www.japantimes.co.jp/feed/',
+  'https://asia.nikkei.com/rss/feed/nar',
+  'https://japantoday.com/feed',
+  'https://feeds.folha.uol.com.br/emcimadahora/rss091.xml',
+  'https://agenciabrasil.ebc.com.br/rss.xml',
+  'https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss',
 ]);
 
 describe('feed sources — category awareness (BUG 1)', () => {
@@ -158,11 +178,13 @@ describe('sourcesFor — per-country rosters', () => {
     expect(sourcesFor('US').map((s) => s.sourceId)).not.toContain('guardian');
   });
 
-  it('should add ABC and SMH for Australia only', () => {
+  it('should add ABC for Australia only (SMH dropped — feeds dead)', () => {
     const auIds = sourcesFor('AU').map((s) => s.sourceId);
     expect(auIds).toContain('abcau');
-    expect(auIds).toContain('smh');
-    expect(sourcesFor('GB').map((s) => s.sourceId)).not.toContain('smh');
+    // SMH was removed in 2026-07 after every feed went dead; no source should
+    // reintroduce that id.
+    expect(auIds).not.toContain('smh');
+    expect(sourcesFor('US').map((s) => s.sourceId)).not.toContain('abcau');
   });
 
   it('should add CNA and Straits Times for Singapore only', () => {
@@ -170,6 +192,25 @@ describe('sourcesFor — per-country rosters', () => {
     expect(sgIds).toContain('cna');
     expect(sgIds).toContain('straitstimes');
     expect(sourcesFor('US').map((s) => s.sourceId)).not.toContain('cna');
+  });
+
+  it('should add the 2026-07 expansion locals to their own country only', () => {
+    const cases: readonly { country: CountryCode; ids: readonly string[] }[] = [
+      { country: 'CA', ids: ['cbc', 'globalnews'] },
+      { country: 'IE', ids: ['rte', 'irishtimes', 'thejournal'] },
+      { country: 'DE', ids: ['spiegel', 'tagesschau', 'zeit'] },
+      { country: 'FR', ids: ['france24', 'lemonde', 'liberation'] },
+      { country: 'JP', ids: ['japantimes', 'nikkei', 'japantoday'] },
+      { country: 'BR', ids: ['folha', 'agenciabrasil'] },
+      { country: 'ZA', ids: ['news24'] },
+    ];
+    for (const { country, ids } of cases) {
+      const own = sourcesFor(country).map((s) => s.sourceId);
+      for (const id of ids) expect(own, `${country} must include ${id}`).toContain(id);
+      // Locals must not leak into an unrelated country (US has none of them).
+      const us = sourcesFor('US').map((s) => s.sourceId);
+      for (const id of ids) expect(us, `${id} must not appear for US`).not.toContain(id);
+    }
   });
 
   it('should give every country at least 5 sources for the top category', () => {

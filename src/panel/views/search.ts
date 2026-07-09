@@ -122,7 +122,9 @@ async function run(content: HTMLElement, ctx: AppContext, query: string, seq: Se
     showIdle(content);
     return;
   }
-  render(content, keylessOverviewCard(0), skelCards(3));
+  // Show the loading overview card for key users; only nudge keyless users to
+  // add a key — otherwise a configured user sees a misleading "Add key" flash.
+  render(content, ctx.hasProvider ? overviewLoadingCard() : keylessOverviewCard(0), skelCards(3));
 
   const res = await send({ type: 'search/query', query: trimmed, country: ctx.country });
   if (token !== seq.value) return; // a newer search superseded this one

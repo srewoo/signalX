@@ -118,6 +118,22 @@ export function clusterArticles(articles: readonly Article[]): readonly StoryClu
   return groupsToClusters(groups);
 }
 
+/**
+ * Stable partition: clusters matching `pin` are moved ahead of the rest while
+ * each partition keeps its incoming order. Applied to already-sorted
+ * (newest-first) clusters, so pinned clusters lead — newest-first among
+ * themselves — followed by the remaining clusters, still newest-first.
+ */
+export function pinClusters(
+  clusters: readonly StoryCluster[],
+  pin: (cluster: StoryCluster) => boolean,
+): readonly StoryCluster[] {
+  const pinned: StoryCluster[] = [];
+  const rest: StoryCluster[] = [];
+  for (const c of clusters) (pin(c) ? pinned : rest).push(c);
+  return [...pinned, ...rest];
+}
+
 /** Assemble grouped members into StoryClusters (newest member leads, newest cluster first). */
 export function groupsToClusters(groups: readonly (readonly TimedArticle[])[]): readonly StoryCluster[] {
   return groups

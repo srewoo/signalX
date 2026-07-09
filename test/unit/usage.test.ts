@@ -58,8 +58,8 @@ describe('usage ledger', () => {
 
 describe('budget gate', () => {
   it('should allow when no budget is configured (0 = unlimited)', async () => {
-    const { checkBudget } = await loadBudget();
-    const res = await checkBudget();
+    const { reserveBudget } = await loadBudget();
+    const res = await reserveBudget(0.5);
     expect(res.ok).toBe(true);
   });
 
@@ -68,8 +68,8 @@ describe('budget gate', () => {
     await setPrefs({ ...(await getPrefs()), monthlyBudgetUsd: 1 });
     const { recordUsage } = await loadUsage();
     await recordUsage(1.2);
-    const { checkBudget } = await loadBudget();
-    const res = await checkBudget();
+    const { reserveBudget } = await loadBudget();
+    const res = await reserveBudget(0.1);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error.code).toBe('BUDGET_EXCEEDED');
   });
@@ -79,7 +79,25 @@ describe('budget gate', () => {
     await setPrefs({ ...(await getPrefs()), monthlyBudgetUsd: 10 });
     const { recordUsage } = await loadUsage();
     await recordUsage(0.5);
-    const { checkBudget } = await loadBudget();
-    expect((await checkBudget()).ok).toBe(true);
+    const { reserveBudget } = await loadBudget();
+    expect((await reserveBudget(0.5)).ok).toBe(true);
+  });
+
+  it('should count outstanding reservations so concurrent calls cannot overshoot the cap', async () => {
+    const { setPrefs, getPrefs } = await loadSettings();
+    await setPrefs({ ...(await getPrefs()), monthlyBudgetUsd: 1 });
+    const { reserveBudget } = await loadBudget();
+    // No spend recorded yet, but two reservations already put committed spend at
+    // the cap; a third concurrent call must be blocked (pre-reservation, all
+    // three would have read spend=0 and proceeded, overshooting to 1.8).
+    const a = await reserveBudget(0.6);
+    const b = await reserveBudget(0.6);
+    expect(a.ok && b.ok).toBe(true);
+    const c = await reserveBudget(0.6);
+    expect(c.ok).toBe(false);
+    // Releasing a reservation frees headroom again.
+    if (a.ok) a.value.release();
+    if (b.ok) b.value.release();
+    expect((await reserveBudget(0.6)).ok).toBe(true);
   });
 });

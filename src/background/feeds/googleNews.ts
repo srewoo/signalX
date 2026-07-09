@@ -14,6 +14,17 @@ const GN_LANG: Record<CountryCode, { hl: string; gl: string; ceid: string }> = {
   AU: { hl: 'en-AU', gl: 'AU', ceid: 'AU:en' },
   SG: { hl: 'en-SG', gl: 'SG', ceid: 'SG:en' },
   AE: { hl: 'en-AE', gl: 'AE', ceid: 'AE:en' },
+  CA: { hl: 'en-CA', gl: 'CA', ceid: 'CA:en' },
+  IE: { hl: 'en-IE', gl: 'IE', ceid: 'IE:en' },
+  // Non-English editions: proxied wires (CNN/Reuters) stay English via site:,
+  // but the edition is localized so surfaced stories match the country.
+  DE: { hl: 'de', gl: 'DE', ceid: 'DE:de' },
+  FR: { hl: 'fr', gl: 'FR', ceid: 'FR:fr' },
+  // Japan's native locals are English (Japan Times/Nikkei/Japan Today), so keep
+  // the Google News edition English-in-Japan for consistency.
+  JP: { hl: 'en-JP', gl: 'JP', ceid: 'JP:en' },
+  BR: { hl: 'pt-BR', gl: 'BR', ceid: 'BR:pt-419' },
+  ZA: { hl: 'en-ZA', gl: 'ZA', ceid: 'ZA:en' },
   GLOBAL: { hl: 'en-US', gl: 'US', ceid: 'US:en' },
 };
 

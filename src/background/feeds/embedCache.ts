@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Article, ProviderSettings, StoryCluster } from '../../shared/contracts';
 import { embedTexts, embeddingsSupported } from '../llm/embeddings';
-import { checkBudget } from '../llm/budget';
+import { hasBudgetHeadroom } from '../llm/budget';
 import { log } from '../logger';
 import { readRaw, session, withSerializedWrite, writeRaw } from '../storage/area';
 import { recordUsage } from '../storage/usage';
@@ -88,8 +88,7 @@ export async function clusterSmart(
 ): Promise<SmartClusters> {
   if (articles.length === 0) return { clusters: [], mode: 'lexical' };
   if (settings && embeddingsSupported(settings.provider)) {
-    const budget = await checkBudget();
-    if (budget.ok) {
+    if (await hasBudgetHeadroom()) {
       const vectors = await vectorsFor(articles, settings);
       if (vectors) {
         return { clusters: clusterArticlesByVectors(articles, vectors), mode: 'semantic' };
