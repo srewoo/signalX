@@ -17,7 +17,7 @@ import { renderSaved } from './views/saved';
 import { renderSettings } from './views/settings';
 import { renderFirstRun, hasSkippedOnboarding } from './views/firstrun';
 
-const ctx: AppContext = { country: DEFAULT_PREFS.country, category: 'top', hasProvider: false };
+const ctx: AppContext = { country: DEFAULT_PREFS.country, category: 'top', hasProvider: false, providerId: null };
 
 function dispatch(route: Route): void {
   const root = document.getElementById('app');
@@ -61,6 +61,7 @@ async function boot(): Promise<void> {
   applyTheme(prefs.theme);
 
   ctx.hasProvider = provRes.ok && provRes.value !== null;
+  ctx.providerId = provRes.ok && provRes.value ? provRes.value.provider : null;
 
   const initial: Route = !ctx.hasProvider && !hasSkippedOnboarding() ? { view: 'firstrun' } : { view: 'feed' };
   initRouter(initial, dispatch);

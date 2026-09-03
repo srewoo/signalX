@@ -1,9 +1,10 @@
-import { STREAM_PORT } from '../shared/contracts';
+import { NANO_PORT, STREAM_PORT } from '../shared/contracts';
 import type { Result } from '../shared/contracts';
 import { internal } from './result';
 import { requestSchema } from './requestSchema';
 import { route } from './router';
 import { attachStreamPort } from './stream';
+import { attachNanoDownloadPort } from './nanoDownload';
 import { DIGEST_ALARM, openPanelFromNotification, runDigest, syncDigestAlarm } from './digest';
 import { log } from './logger';
 
@@ -102,6 +103,6 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
 
 // Streaming summaries over a dedicated port.
 chrome.runtime.onConnect.addListener((port) => {
-  if (port.name !== STREAM_PORT) return;
-  attachStreamPort(port);
+  if (port.name === STREAM_PORT) attachStreamPort(port);
+  else if (port.name === NANO_PORT) attachNanoDownloadPort(port);
 });

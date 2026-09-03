@@ -1,4 +1,4 @@
-import type { StoryCluster, SummaryType } from '../../shared/contracts';
+import type { ProviderId, StoryCluster, SummaryType } from '../../shared/contracts';
 
 /** Versioned prompt builders. Bump PROMPT_VERSION on any wording/schema change. */
 
@@ -45,16 +45,89 @@ export type ArticleBodies = ReadonlyMap<string, string>;
 
 const NO_BODIES: ArticleBodies = new Map();
 
-function articleBlock(cluster: StoryCluster, bodies: ArticleBodies = NO_BODIES): string {
+/**
+ * Per-provider prompt size budget. Cloud models get the full prompt; Chrome's
+ * on-device Nano has a context window measured in a few thousand tokens, so it
+ * gets fewer articles, clipped snippets, short excerpts, and a hard ceiling on
+ * the fenced block. Degrading here (rather than letting the provider reject the
+ * prompt) keeps every feature working on the free model, just with less input.
+ */
+export interface PromptLimits {
+  readonly maxArticles: number;
+  readonly maxSnippetChars: number;
+  readonly maxExcerptChars: number;
+  /** Hard ceiling on the fenced article block, in characters (~chars/4 tokens). */
+  readonly maxBlockChars: number;
+  readonly maxClusters: number;
+}
+
+export const DEFAULT_LIMITS: PromptLimits = {
+  maxArticles: 12,
+  maxSnippetChars: Number.POSITIVE_INFINITY,
+  maxExcerptChars: Number.POSITIVE_INFINITY,
+  maxBlockChars: Number.POSITIVE_INFINITY,
+  maxClusters: 8,
+};
+
+/**
+ * ~5k chars ≈ 1.2k tokens of article data, leaving room for the system prompt,
+ * the JSON schema, and the model's own output inside Nano's window.
+ */
+export const NANO_LIMITS: PromptLimits = {
+  maxArticles: 5,
+  maxSnippetChars: 220,
+  maxExcerptChars: 500,
+  maxBlockChars: 5_000,
+  maxClusters: 4,
+};
+
+export function limitsFor(provider: ProviderId): PromptLimits {
+  return provider === 'nano' ? NANO_LIMITS : DEFAULT_LIMITS;
+}
+
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return max <= 1 ? '' : `${text.slice(0, max - 1)}…`;
+}
+
+function renderArticles(
+  cluster: StoryCluster,
+  bodies: ArticleBodies,
+  limits: PromptLimits,
+  count: number,
+  withExcerpts: boolean,
+): string {
   return cluster.articles
-    .slice(0, 12)
+    .slice(0, count)
     .map((a, i) => {
-      const snippet = a.snippet ? ` — ${a.snippet}` : '';
-      const body = bodies.get(a.id);
-      const excerpt = body ? `\n    EXCERPT: ${body}` : '';
+      const snippet = a.snippet ? ` — ${clip(a.snippet, limits.maxSnippetChars)}` : '';
+      const body = withExcerpts ? bodies.get(a.id) : undefined;
+      const excerpt = body ? `\n    EXCERPT: ${clip(body, limits.maxExcerptChars)}` : '';
       return `[${i + 1}] (${a.sourceName}) ${a.title}${snippet}${excerpt}`;
     })
     .join('\n');
+}
+
+/**
+ * Render the article block within the provider's budget. Degrades in the order
+ * that costs the least information: clip snippets/excerpts, then drop excerpts
+ * entirely, then drop trailing articles — always keeping at least one.
+ */
+export function articleBlock(
+  cluster: StoryCluster,
+  bodies: ArticleBodies = NO_BODIES,
+  limits: PromptLimits = DEFAULT_LIMITS,
+): string {
+  let count = Math.min(cluster.articles.length, limits.maxArticles);
+  let block = renderArticles(cluster, bodies, limits, count, true);
+  if (block.length <= limits.maxBlockChars) return block;
+
+  block = renderArticles(cluster, bodies, limits, count, false); // drop excerpts
+  while (block.length > limits.maxBlockChars && count > 1) {
+    count -= 1;
+    block = renderArticles(cluster, bodies, limits, count, false);
+  }
+  return block;
 }
 
 /** Output-language instruction; 'auto' = English (no instruction). */
@@ -66,6 +139,8 @@ function languageLine(language: string | undefined): string {
 export interface PromptContext {
   readonly bodies?: ArticleBodies;
   readonly language?: string;
+  /** Provider prompt budget; defaults to the full-size cloud limits. */
+  readonly limits?: PromptLimits;
 }
 
 const SUMMARY_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, matching exactly:
@@ -98,7 +173,7 @@ export function buildSummaryPrompt(
     SUMMARY_SCHEMA +
     languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles:\n${fence(articleBlock(cluster, ctx.bodies))}\n\n` +
+    `Story: ${cluster.headline}\n\nArticles:\n${fence(articleBlock(cluster, ctx.bodies, ctx.limits))}\n\n` +
     `${FOCUS[type]}\nProduce the JSON object now.`;
   return { system, user };
 }
@@ -110,16 +185,16 @@ const COMPARE_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, ma
   "coverageDifferences": string
 }`;
 
-/** Max clusters fed into the overview prompt; keeps the prompt bounded. */
-const OVERVIEW_MAX_CLUSTERS = 8;
-
-function overviewClusterBlock(clusters: readonly StoryCluster[]): string {
+function overviewClusterBlock(
+  clusters: readonly StoryCluster[],
+  limits: PromptLimits = DEFAULT_LIMITS,
+): string {
   return clusters
-    .slice(0, OVERVIEW_MAX_CLUSTERS)
+    .slice(0, limits.maxClusters)
     .map((c, i) => {
       const sources = [...new Set(c.articles.map((a) => a.sourceName))].slice(0, 6).join(', ');
       const snippet = c.articles.find((a) => a.snippet)?.snippet;
-      const snippetLine = snippet ? `\n    ${snippet}` : '';
+      const snippetLine = snippet ? `\n    ${clip(snippet, limits.maxSnippetChars)}` : '';
       return `[${i + 1}] ${c.headline} (sources: ${sources || 'unknown'})${snippetLine}`;
     })
     .join('\n');
@@ -143,7 +218,7 @@ export function buildOverviewPrompt(
     'Return plain prose only — no JSON, no markdown, no bullet points, no headings.' +
     languageLine(ctx.language);
   const user =
-    `Search query: ${query}\n\nTop story clusters:\n${fence(overviewClusterBlock(clusters))}\n\n` +
+    `Search query: ${query}\n\nTop story clusters:\n${fence(overviewClusterBlock(clusters, ctx.limits))}\n\n` +
     'Write the 2-3 sentence overview now as plain prose.';
   return { system, user };
 }
@@ -158,7 +233,7 @@ export function buildComparePrompt(cluster: StoryCluster, ctx: PromptContext = {
     COMPARE_SCHEMA +
     languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(articleBlock(cluster, ctx.bodies))}\n\n` +
+    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(articleBlock(cluster, ctx.bodies, ctx.limits))}\n\n` +
     'Produce one perspective entry per distinct source present. Produce the JSON now.';
   return { system, user };
 }

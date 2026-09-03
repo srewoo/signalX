@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** Zod schemas validating everything we read back out of chrome.storage. */
 
-export const providerIdSchema = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama']);
+export const providerIdSchema = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama', 'nano']);
 
 export const encryptedSchema = z.object({
   iv: z.string().min(1),
@@ -16,9 +16,10 @@ export const storedProviderSchema = z.object({
   keyStorage: z.enum(['persistent', 'session']).optional(),
 });
 
-/** Ollama is keyless: provider+model only, no encrypted key payload. */
+/** Ollama and Chrome's built-in Nano are keyless: provider+model only, no
+ * encrypted key payload. */
 export const storedKeylessProviderSchema = z.object({
-  provider: z.literal('ollama'),
+  provider: z.enum(['ollama', 'nano']),
   model: z.string().min(1),
 });
 

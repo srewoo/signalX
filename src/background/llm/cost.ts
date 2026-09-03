@@ -23,6 +23,7 @@ const DEFAULTS: Record<ProviderId, Price> = {
   gemini: { inPerM: 2, outPerM: 12 },
   openrouter: { inPerM: 1.25, outPerM: 10 },
   ollama: { inPerM: 0, outPerM: 0 }, // local inference — no API spend
+  nano: { inPerM: 0, outPerM: 0 }, // Chrome built-in, on-device — no API spend
 };
 
 const MODEL_PRICES: Record<string, Price> = {

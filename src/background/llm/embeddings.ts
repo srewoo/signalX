@@ -26,6 +26,9 @@ const EMBED_SUPPORT: Record<ProviderId, boolean> = {
   ollama: true,
   anthropic: false,
   openrouter: false,
+  // Chrome's built-in AI exposes no embeddings API; clustering falls back to
+  // token-Jaccard (architecture rule 14).
+  nano: false,
 };
 
 export function embeddingsSupported(provider: ProviderId): boolean {
@@ -37,6 +40,7 @@ const EMBED_PRICE_PER_M: Partial<Record<ProviderId, number>> = {
   openai: 0.02,
   gemini: 0.025,
   ollama: 0,
+  nano: 0,
 };
 
 function embedCost(provider: ProviderId, texts: readonly string[]): number {

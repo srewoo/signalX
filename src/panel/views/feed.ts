@@ -7,6 +7,7 @@
 import { el, render } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { topbar } from '../components/chrome';
+import { nanoBanner } from '../components/nanoBanner';
 import { storyCard } from '../components/storyCard';
 import { skelCards } from '../components/skeletons';
 import { errorCard } from '../components/errorCard';
@@ -27,6 +28,7 @@ export function renderFeed(root: HTMLElement, ctx: AppContext): void {
   render(
     root,
     topbar('SignalX', 'feed'),
+    nanoBanner(ctx),
     searchbarStub(),
     categoryChips(ctx),
     content,

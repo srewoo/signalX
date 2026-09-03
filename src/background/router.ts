@@ -5,6 +5,7 @@ import { readSummaryCache } from './llm/summaryCache';
 import { generateComparison, generateOverview } from './llm/generate';
 import { testKey } from './llm/client';
 import { listModels } from './llm/models';
+import { nanoAvailability } from './llm/providers/nano';
 import { getClusterById, resolveCluster } from './feeds/cache';
 import type { StoryCluster } from '../shared/contracts';
 import { getPrefs, getProvider, getProviderPublic, setPrefs, setProvider } from './storage/settings';
@@ -146,6 +147,8 @@ export async function route(req: Request): Promise<Result<unknown>> {
       return ok(undefined);
     case 'sources/health':
       return ok(await getSourceHealth());
+    case 'nano/status':
+      return ok({ availability: await nanoAvailability() });
     default:
       return assertNever(req);
   }

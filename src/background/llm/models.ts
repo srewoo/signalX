@@ -2,21 +2,36 @@ import { z } from 'zod';
 import type { ProviderId, ProviderSettings, Result } from '../../shared/contracts';
 import { ok } from '../result';
 import { readRaw, session, writeRaw } from '../storage/area';
+import { NANO_MODEL_ID } from './providers/nano';
 import { mapHttpError, mapThrownError } from './errors';
+import {
+  parseAnthropicModels,
+  parseGeminiModels,
+  parseOllamaModels,
+  parseOpenAiModels,
+  parseOpenRouterModels,
+  type ModelOption,
+} from './modelParsers';
 
 /**
  * Per-provider model listing for the settings screen. Each provider's /models
  * endpoint is fetched (8s timeout, zod-validated, filtered to chat-capable
- * ids), and the result is cached in storage.session keyed by provider (NEVER by
- * api key — the key is not stored here). On ANY failure we return ok() with a
- * static fallback list and source:'fallback' so the settings screen never
- * hard-fails on a flaky/offline /models call.
+ * ids), and the result is cached in storage.session.
+ *
+ * The listing is deliberately WIDE: it shows everything the key can actually
+ * reach, minus families that cannot serve a chat completion (embeddings, audio,
+ * image, moderation). Narrowing it to a hand-picked set hid models users had
+ * paid access to.
+ *
+ * The cache is keyed by provider + a truncated SHA-256 of the key, so swapping
+ * keys for the same provider doesn't serve the previous key's list. The digest
+ * is one-way and truncated: it is not the key and cannot be turned back into
+ * one, which is why it is safe in session storage next to nothing else.
+ *
+ * On ANY failure we return ok() with a static fallback list and
+ * source:'fallback' so the settings screen never hard-fails on a flaky/offline
+ * /models call.
  */
-
-export interface ModelOption {
-  readonly id: string;
-  readonly label: string;
-}
 
 export interface ListModelsResult {
   readonly models: readonly ModelOption[];
@@ -25,7 +40,6 @@ export interface ListModelsResult {
 
 const MODELS_TIMEOUT_MS = 8_000;
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1h
-const OPENROUTER_CAP = 30;
 
 // ───────────────────────── Static fallback lists ─────────────────────────
 // Minimal, intentionally conservative. The panel keeps its own richer catalog
@@ -57,91 +71,12 @@ export const FALLBACK_MODELS: Readonly<Record<ProviderId, readonly ModelOption[]
     { id: 'mistral', label: 'mistral (local)' },
     { id: 'qwen2.5', label: 'qwen2.5 (local)' },
   ],
+  // Chrome's built-in AI exposes exactly one model and no listing endpoint.
+  nano: [{ id: NANO_MODEL_ID, label: 'Gemini Nano (on-device)' }],
 };
 
 function fallback(provider: ProviderId): ListModelsResult {
   return { models: FALLBACK_MODELS[provider], source: 'fallback' };
-}
-
-// ───────────────────────── Response schemas ─────────────────────────
-
-const openaiSchema = z.object({
-  data: z.array(z.object({ id: z.string(), created: z.number().optional() })),
-});
-
-const anthropicSchema = z.object({
-  data: z.array(z.object({ id: z.string(), display_name: z.string().optional() })),
-});
-
-const geminiSchema = z.object({
-  models: z.array(
-    z.object({
-      name: z.string(),
-      displayName: z.string().optional(),
-      supportedGenerationMethods: z.array(z.string()).optional(),
-    }),
-  ),
-});
-
-const openrouterSchema = z.object({
-  data: z.array(z.object({ id: z.string(), name: z.string().optional() })),
-});
-
-const ollamaSchema = z.object({
-  models: z.array(z.object({ name: z.string() })),
-});
-
-// ───────────────────────── Pure parsers / filters ─────────────────────────
-
-/** Non-chat OpenAI model markers to exclude (embeddings, audio, image, etc.). */
-const OPENAI_EXCLUDE = /(embedding|audio|tts|whisper|dall-e|realtime|instruct|moderation|image|transcribe)/i;
-
-/** Chat-capable gpt-* ids, newest-ish first (by `created` desc when present). */
-export function parseOpenAiModels(json: unknown): ModelOption[] {
-  const parsed = openaiSchema.safeParse(json);
-  if (!parsed.success) return [];
-  return parsed.data.data
-    .filter((m) => m.id.startsWith('gpt-') && !OPENAI_EXCLUDE.test(m.id))
-    .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
-    .map((m) => ({ id: m.id, label: m.id }));
-}
-
-/** Anthropic models; display_name as label when present. */
-export function parseAnthropicModels(json: unknown): ModelOption[] {
-  const parsed = anthropicSchema.safeParse(json);
-  if (!parsed.success) return [];
-  return parsed.data.data.map((m) => ({ id: m.id, label: m.display_name ?? m.id }));
-}
-
-/** Gemini models supporting generateContent; "models/" prefix stripped from id. */
-export function parseGeminiModels(json: unknown): ModelOption[] {
-  const parsed = geminiSchema.safeParse(json);
-  if (!parsed.success) return [];
-  return parsed.data.models
-    .filter((m) => (m.supportedGenerationMethods ?? []).includes('generateContent'))
-    .map((m) => {
-      const id = m.name.replace(/^models\//, '');
-      return { id, label: m.displayName ?? id };
-    });
-}
-
-/** Locally pulled Ollama models from /api/tags. */
-export function parseOllamaModels(json: unknown): ModelOption[] {
-  const parsed = ollamaSchema.safeParse(json);
-  if (!parsed.success) return [];
-  return parsed.data.models.map((m) => ({ id: m.name, label: `${m.name} (local)` }));
-}
-
-const OPENROUTER_PREFIXES = ['anthropic/', 'openai/', 'google/', 'meta-llama/'];
-
-/** OpenRouter models from the major vendors, capped to keep the list sane. */
-export function parseOpenRouterModels(json: unknown): ModelOption[] {
-  const parsed = openrouterSchema.safeParse(json);
-  if (!parsed.success) return [];
-  return parsed.data.data
-    .filter((m) => OPENROUTER_PREFIXES.some((p) => m.id.startsWith(p)))
-    .slice(0, OPENROUTER_CAP)
-    .map((m) => ({ id: m.id, label: m.name ?? m.id }));
 }
 
 // ───────────────────────── Live fetchers ─────────────────────────
@@ -152,7 +87,11 @@ interface ProviderFetcher {
   parse(json: unknown): ModelOption[];
 }
 
-const FETCHERS: Record<ProviderId, ProviderFetcher> = {
+/**
+ * Providers with a live /models endpoint. Absent = a fixed catalog only
+ * (Chrome's built-in AI has one model and no listing API).
+ */
+const FETCHERS: Partial<Record<ProviderId, ProviderFetcher>> = {
   openai: {
     url: 'https://api.openai.com/v1/models',
     headers: (key) => ({ authorization: `Bearer ${key}` }),
@@ -187,6 +126,7 @@ const FETCHERS: Record<ProviderId, ProviderFetcher> = {
 /** Fetch + parse the live list for a provider. Returns null on ANY failure. */
 async function fetchLive(settings: ProviderSettings): Promise<ModelOption[] | null> {
   const fetcher = FETCHERS[settings.provider];
+  if (!fetcher) return null; // no listing endpoint — serve the static catalog
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), MODELS_TIMEOUT_MS);
   try {
@@ -219,20 +159,38 @@ const cacheEntrySchema = z.object({
   cachedAt: z.number(),
 });
 
-function cacheKey(provider: ProviderId): string {
-  return `__signalx_models_v1:${provider}`;
+/**
+ * Truncated SHA-256 of the api key. One-way and 64 bits wide: enough to tell
+ * two keys apart, never enough to reconstruct one. Keyless providers (Ollama,
+ * Nano) hash the empty string and so share a single stable entry.
+ */
+export async function keyFingerprint(apiKey: string): Promise<string> {
+  const bytes = new TextEncoder().encode(apiKey);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return [...new Uint8Array(digest).slice(0, 8)]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
 }
 
-async function readCache(provider: ProviderId, now: number): Promise<ModelOption[] | null> {
-  const raw = await readRaw(session(), cacheKey(provider));
+/**
+ * Cache key scopes the list to BOTH the provider and the specific key, so
+ * pasting a different key for the same provider re-fetches instead of serving
+ * the previous key's entitlements for up to an hour.
+ */
+async function cacheKey(settings: ProviderSettings): Promise<string> {
+  return `__signalx_models_v2:${settings.provider}:${await keyFingerprint(settings.apiKey)}`;
+}
+
+async function readCache(settings: ProviderSettings, now: number): Promise<ModelOption[] | null> {
+  const raw = await readRaw(session(), await cacheKey(settings));
   const parsed = cacheEntrySchema.safeParse(raw);
   if (!parsed.success) return null;
   if (now - parsed.data.cachedAt >= CACHE_TTL_MS) return null;
   return parsed.data.models;
 }
 
-async function writeCache(provider: ProviderId, models: readonly ModelOption[], now: number): Promise<void> {
-  await writeRaw(session(), cacheKey(provider), { models, cachedAt: now });
+async function writeCache(settings: ProviderSettings, models: readonly ModelOption[], now: number): Promise<void> {
+  await writeRaw(session(), await cacheKey(settings), { models, cachedAt: now });
 }
 
 // ───────────────────────── Public entry point ─────────────────────────
@@ -246,12 +204,12 @@ export async function listModels(
   settings: ProviderSettings,
   now = Date.now(),
 ): Promise<Result<ListModelsResult>> {
-  const cached = await readCache(settings.provider, now);
+  const cached = await readCache(settings, now);
   if (cached) return ok({ models: cached, source: 'live' });
 
   const live = await fetchLive(settings);
   if (live) {
-    await writeCache(settings.provider, live, now);
+    await writeCache(settings, live, now);
     return ok({ models: live, source: 'live' });
   }
   return ok(fallback(settings.provider));

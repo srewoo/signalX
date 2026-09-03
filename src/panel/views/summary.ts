@@ -8,6 +8,7 @@
 import { el, render } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { backbar, iconAction } from '../components/chrome';
+import { nanoBanner } from '../components/nanoBanner';
 import { errorCard, type ErrorActions } from '../components/errorCard';
 import { skelLine } from '../components/skeletons';
 import { openSaveSheet } from '../components/saveSheet';
@@ -41,7 +42,7 @@ export function renderSummary(root: HTMLElement, ctx: AppContext, cluster: Story
   // detached DOM.
   onLeave(() => session.controller?.stop());
 
-  render(root, plainBar(session), content);
+  render(root, plainBar(session), nanoBanner(ctx), content);
   void start(session);
 }
 

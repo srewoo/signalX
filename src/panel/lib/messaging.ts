@@ -5,12 +5,15 @@
  */
 
 import {
+  NANO_PORT,
   STREAM_PORT,
   type Request,
   type ResponseMap,
   type Result,
   type StreamStart,
   type StreamEvent,
+  type NanoAvailability,
+  type NanoDownloadEvent,
   type AppError,
   type Summary,
   type SummarySections,
@@ -98,4 +101,39 @@ export function openSummaryStream(start: StreamStart, handlers: StreamHandlers):
       port.disconnect();
     },
   };
+}
+
+export interface NanoDownloadHandlers {
+  readonly onProgress: (fraction: number) => void;
+  readonly onDone: (availability: NanoAvailability) => void;
+  /** Receives a safe, user-facing message — never a raw provider payload. */
+  readonly onError: (message: string) => void;
+}
+
+/**
+ * Start the one-time on-device model download and stream its progress. The
+ * background closes the port when it settles; a close with no done/error is
+ * reported as a failure so the button never sticks in a disabled state.
+ */
+export function openNanoDownload(handlers: NanoDownloadHandlers): void {
+  const port = chrome.runtime.connect({ name: NANO_PORT });
+  let settled = false;
+
+  port.onMessage.addListener((msg: unknown) => {
+    const event = msg as NanoDownloadEvent;
+    if (event.type === 'progress') {
+      if (!settled) handlers.onProgress(event.fraction);
+    } else if (event.type === 'done') {
+      settled = true;
+      handlers.onDone(event.availability);
+    } else if (event.type === 'error') {
+      settled = true;
+      handlers.onError(event.error.message);
+    }
+  });
+
+  port.onDisconnect.addListener(() => {
+    if (settled) return;
+    handlers.onError('The model download stopped unexpectedly. Please try again.');
+  });
 }

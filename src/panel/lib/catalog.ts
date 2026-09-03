@@ -52,6 +52,7 @@ export const PROVIDERS: readonly ProviderInfo[] = [
   { id: 'gemini', name: 'Gemini', billingUrl: 'https://aistudio.google.com/app/billing' },
   { id: 'openrouter', name: 'OpenRouter', billingUrl: 'https://openrouter.ai/credits' },
   { id: 'ollama', name: 'Ollama (local)', billingUrl: 'https://ollama.com/download' },
+  { id: 'nano', name: 'Chrome AI (free)', billingUrl: 'https://developer.chrome.com/docs/ai/get-started' },
 ];
 
 const FALLBACK_PROVIDER: ProviderInfo = PROVIDERS[0] ?? { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing' };
@@ -86,6 +87,7 @@ export const MODELS: Readonly<Record<ProviderId, readonly { id: string; label: s
     { id: 'mistral', label: 'mistral (local — no key needed)' },
     { id: 'qwen2.5', label: 'qwen2.5 (local — no key needed)' },
   ],
+  nano: [{ id: 'gemini-nano', label: 'Gemini Nano (on-device — free)' }],
 };
 
 /** Recommended (first) model id for a provider, guaranteed defined. */

@@ -3,7 +3,7 @@
  * Navigation re-renders the single #app root via the registered renderer.
  */
 
-import type { CountryCode, Category, SummaryType, StoryCluster } from '../shared/contracts';
+import type { CountryCode, Category, ProviderId, SummaryType, StoryCluster } from '../shared/contracts';
 
 export type Route =
   | { readonly view: 'firstrun' }
@@ -38,6 +38,8 @@ export interface AppContext {
   country: CountryCode;
   category: Category;
   hasProvider: boolean;
+  /** Configured provider, or null when none is set up. Drives provider-specific UI. */
+  providerId: ProviderId | null;
 }
 
 type Renderer = (route: Route) => void;

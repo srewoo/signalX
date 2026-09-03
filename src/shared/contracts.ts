@@ -79,7 +79,14 @@ export interface SourceComparison {
 
 // ───────────────────────── BYOK ─────────────────────────
 
-export type ProviderId = 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'ollama';
+export type ProviderId = 'anthropic' | 'openai' | 'gemini' | 'openrouter' | 'ollama' | 'nano';
+
+/** Providers that run on the user's own machine: keyless and free. */
+export const KEYLESS_PROVIDERS: readonly ProviderId[] = ['ollama', 'nano'];
+
+export function isKeylessProvider(id: ProviderId): boolean {
+  return KEYLESS_PROVIDERS.includes(id);
+}
 
 /**
  * Where the (encrypted) API key is persisted. 'persistent' = storage.local
@@ -90,7 +97,7 @@ export type KeyStorage = 'persistent' | 'session';
 
 export interface ProviderSettings {
   readonly provider: ProviderId;
-  readonly apiKey: string; // stored encrypted, never synced. Empty for ollama (local, keyless).
+  readonly apiKey: string; // stored encrypted, never synced. Empty for keyless providers (ollama, nano).
   readonly model: string;
   /** Defaults to 'persistent' when absent (back-compat with stored settings). */
   readonly keyStorage?: KeyStorage;
@@ -215,7 +222,8 @@ export type Request =
   | { readonly type: 'sources/listCustom' }
   | { readonly type: 'sources/addCustom'; readonly url: string; readonly name: string }
   | { readonly type: 'sources/removeCustom'; readonly id: string }
-  | { readonly type: 'sources/health' };
+  | { readonly type: 'sources/health' }
+  | { readonly type: 'nano/status' };
 
 export interface ResponseMap {
   'feed/get': { clusters: readonly StoryCluster[]; fetchedAt: string; fromCache: boolean };
@@ -249,6 +257,23 @@ export interface ResponseMap {
   'sources/removeCustom': void;
   /** Fetch-health ledger, most-broken sources first. */
   'sources/health': readonly SourceHealthEntry[];
+  /** Readiness of Chrome's built-in on-device model. */
+  'nano/status': NanoStatus;
+}
+
+// ───────────────────────── Chrome built-in AI (Gemini Nano) ─────────────────────────
+
+/**
+ * Readiness of the on-device model.
+ * - `unavailable`  — this browser/device can't run it at all
+ * - `downloadable` — supported, weights not fetched yet (user must opt in)
+ * - `downloading`  — fetch in progress
+ * - `available`    — ready to use
+ */
+export type NanoAvailability = 'unavailable' | 'downloadable' | 'downloading' | 'available';
+
+export interface NanoStatus {
+  readonly availability: NanoAvailability;
 }
 
 /** Streaming protocol on Port 'summary-stream'. */
@@ -269,6 +294,17 @@ export type StreamEvent =
   | { readonly type: 'error'; readonly error: AppError };
 
 export const STREAM_PORT = 'summary-stream' as const;
+
+/**
+ * Port for the on-device model download. Progress is streamed rather than
+ * returned because the fetch is multi-gigabyte and can take minutes.
+ */
+export const NANO_PORT = 'nano-download' as const;
+
+export type NanoDownloadEvent =
+  | { readonly type: 'progress'; readonly fraction: number }
+  | { readonly type: 'done'; readonly availability: NanoAvailability }
+  | { readonly type: 'error'; readonly error: AppError };
 
 export const DEFAULT_PREFS: Preferences = {
   country: 'IN',

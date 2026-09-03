@@ -1,5 +1,5 @@
 import type { Preferences, ProviderPublic, ProviderSettings } from '../../shared/contracts';
-import { DEFAULT_PREFS } from '../../shared/contracts';
+import { DEFAULT_PREFS, isKeylessProvider } from '../../shared/contracts';
 import { log } from '../logger';
 import { local, readRaw, removeKey, session, withSerializedWrite, writeRaw } from './area';
 import { decryptString, encryptString } from './crypto';
@@ -77,9 +77,9 @@ export async function getProviderPublic(): Promise<ProviderPublic | null> {
 export async function setProvider(settings: ProviderSettings): Promise<void> {
   await withSerializedWrite(PROVIDER_KEY, async () => {
     let plain = settings.apiKey;
-    // Ollama is local and keyless: an empty key is its normal state, not a
-    // "keep existing" sentinel.
-    if (!plain && settings.provider !== 'ollama') {
+    // Local providers (Ollama, Chrome Nano) are keyless: an empty key is their
+    // normal state, not a "keep existing" sentinel.
+    if (!plain && !isKeylessProvider(settings.provider)) {
       const existing = await getProvider();
       if (!existing || existing.provider !== settings.provider) return; // nothing to preserve
       plain = existing.apiKey;

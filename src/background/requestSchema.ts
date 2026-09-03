@@ -6,13 +6,13 @@ import type { Request, StreamStart } from '../shared/contracts';
 const country = z.enum(['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL']);
 const category = z.enum(['top', 'tech', 'business', 'politics', 'sports', 'world']);
 const summaryType = z.enum(['short', 'detailed', 'keyfacts']);
-const providerId = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama']);
+const providerId = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama', 'nano']);
 
 const providerSettings = z.object({
   provider: providerId,
   // Empty allowed: the masked settings UI sends no key for model-only updates
   // and stored-key model listing; handlers resolve the stored key server-side.
-  // Ollama is local and keyless - empty is its normal state.
+  // Ollama and Nano are local and keyless - empty is their normal state.
   apiKey: z.string(),
   model: z.string().min(1),
   keyStorage: z.enum(['persistent', 'session']).optional(),
@@ -134,4 +134,5 @@ export const requestSchema: z.ZodType<Request> = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('sources/removeCustom'), id: z.string().min(1) }),
   z.object({ type: z.literal('sources/health') }),
+  z.object({ type: z.literal('nano/status') }),
 ]) as z.ZodType<Request>;

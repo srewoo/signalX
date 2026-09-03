@@ -223,3 +223,21 @@ button { font-family: var(--font); }
 .folder-row .act-btn { flex: none; padding: 7px 14px; }
 .act-btn.danger { border-color: var(--red); color: var(--red); }
 @media (hover: none) { .folder-del { opacity: 1; } }
+
+/* Free on-device model quality notice (Chrome built-in AI / Gemini Nano). */
+.nano-banner {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 8px 14px;
+  background: var(--accent-soft); color: var(--ink-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 11px; line-height: 1.45;
+  flex-shrink: 0;
+}
+.nano-banner svg { flex-shrink: 0; margin-top: 1px; color: var(--accent); }
+.nano-banner-text { flex: 1; }
+.nano-banner-x {
+  border: none; background: transparent; cursor: pointer;
+  color: var(--ink-3); padding: 0; display: flex; align-items: center;
+  flex-shrink: 0;
+}
+.nano-banner-x:hover { color: var(--ink); }

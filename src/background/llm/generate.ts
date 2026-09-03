@@ -20,7 +20,7 @@ import {
   progressiveWhatHappened,
   stripJsonScaffolding,
 } from './parse';
-import { buildComparePrompt, buildOverviewPrompt, buildSummaryPrompt } from './prompts';
+import { buildComparePrompt, buildOverviewPrompt, buildSummaryPrompt, limitsFor } from './prompts';
 import { readOverviewCache, writeOverviewCache } from './overviewCache';
 import { readSummaryCache, writeSummaryCache } from './summaryCache';
 
@@ -66,6 +66,7 @@ export async function generateSummary(
   const { system, user } = buildSummaryPrompt(cluster, type, {
     bodies,
     language: prefs.summaryLanguage,
+    limits: limitsFor(settings.provider),
   });
 
   const maxTokens = SUMMARY_MAX_TOKENS[type];
@@ -154,6 +155,7 @@ export async function generateOverview(
 
   const { system, user } = buildOverviewPrompt(query, clusters, {
     language: prefs.summaryLanguage,
+    limits: limitsFor(settings.provider),
   });
   const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), OVERVIEW_MAX_TOKENS);
   const reservation = await reserveBudget(estUsd);
@@ -187,6 +189,7 @@ export async function generateComparison(
   const { system, user } = buildComparePrompt(cluster, {
     bodies,
     language: prefs.summaryLanguage,
+    limits: limitsFor(settings.provider),
   });
   const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), COMPARE_MAX_TOKENS);
   const reservation = await reserveBudget(estUsd);
