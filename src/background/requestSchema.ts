@@ -116,6 +116,7 @@ export const requestSchema: z.ZodType<Request> = z.discriminatedUnion('type', [
     type: z.literal('search/overview'),
     query: z.string().min(1),
     clusterIds: z.array(z.string()),
+    mode: z.enum(['landscape', 'latest']).optional(),
   }),
   z.object({
     type: z.literal('feedback/submit'),

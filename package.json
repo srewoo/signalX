@@ -1,6 +1,6 @@
 {
   "name": "signalx",
-  "version": "1.7",
+  "version": "1.8",
   "description": "AI-powered news aggregator with instant summaries. Stay on top of the headlines without reading every full article.",
   "private": true,
   "type": "module",

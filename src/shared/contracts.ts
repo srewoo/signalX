@@ -50,6 +50,9 @@ export interface StoryCluster {
 
 export type SummaryType = 'short' | 'detailed' | 'keyfacts';
 
+/** 'latest' = "what's new" brief over just-arrived clusters (Situation view). */
+export type OverviewMode = 'landscape' | 'latest';
+
 export interface SummarySections {
   readonly whatHappened: string;
   readonly keyEvents: readonly string[];
@@ -215,7 +218,7 @@ export type Request =
   | { readonly type: 'bookmarks/list'; readonly folderId?: string }
   | { readonly type: 'bookmarks/remove'; readonly id: string }
   | { readonly type: 'bookmarks/removeFolder'; readonly folderId: string }
-  | { readonly type: 'search/overview'; readonly query: string; readonly clusterIds: readonly string[] }
+  | { readonly type: 'search/overview'; readonly query: string; readonly clusterIds: readonly string[]; readonly mode?: OverviewMode }
   | { readonly type: 'feedback/submit'; readonly clusterId: string; readonly target: 'summary' | 'comparison'; readonly summaryType?: SummaryType; readonly verdict: 'up' | 'down' }
   | { readonly type: 'tabs/openSources'; readonly urls: readonly string[] }
   | { readonly type: 'usage/get' }
@@ -229,8 +232,9 @@ export interface ResponseMap {
   'feed/get': { clusters: readonly StoryCluster[]; fetchedAt: string; fromCache: boolean };
   'feed/trending': { topics: readonly string[] };
   'search/query': { clusters: readonly StoryCluster[]; totalArticles: number };
-  /** AI overview of search results (key-gated; NO_KEY error in keyless mode). Cached per query+model 1h. */
-  'search/overview': { overview: string; model: string; estCostUsd: number; cached: boolean };
+  /** AI overview of search results (key-gated; NO_KEY error in keyless mode). Cached per query+model 1h.
+   *  clustersUsed: how many of the given clusters fit the provider's prompt budget. */
+  'search/overview': { overview: string; model: string; estCostUsd: number; cached: boolean; clustersUsed: number };
   'summary/get': Summary | null;
   'compare/get': SourceComparison;
   'settings/getProvider': ProviderPublic | null;

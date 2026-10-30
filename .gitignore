@@ -7,3 +7,4 @@ design/
 .DS_Store/
 test-results/
 playwright-report/
+brag-output/

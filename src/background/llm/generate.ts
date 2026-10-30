@@ -1,4 +1,5 @@
 import type {
+  OverviewMode,
   ProviderSettings,
   Result,
   SourceComparison,
@@ -8,6 +9,7 @@ import type {
   SummaryType,
 } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
+import { stableHash } from '../hash';
 import { reserveBudget } from './budget';
 import { fetchClusterBodies } from '../extract/index';
 import { getPrefs } from '../storage/settings';
@@ -133,6 +135,7 @@ export interface OverviewResult {
   readonly model: string;
   readonly estCostUsd: number;
   readonly cached: boolean;
+  readonly clustersUsed: number;
 }
 
 /**
@@ -145,17 +148,26 @@ export async function generateOverview(
   query: string,
   clusters: readonly StoryCluster[],
   settings: ProviderSettings,
+  mode: OverviewMode = 'landscape',
 ): Promise<Result<OverviewResult>> {
   // Language is part of the cache key (see summary path) — resolve prefs first.
   const prefs = await getPrefs();
-  const cached = await readOverviewCache(query, settings.model, prefs.summaryLanguage);
+  // 'latest' is about a specific batch of new clusters, so the batch is part of
+  // the key: a fresh batch within the 1h TTL must not get the previous brief.
+  const cacheQuery = mode === 'latest'
+    ? `${query}::latest::${stableHash(clusters.map((c) => c.id).sort().join(','))}`
+    : query;
+  const limits = limitsFor(settings.provider);
+  const clustersUsed = Math.min(clusters.length, limits.maxClusters);
+  const cached = await readOverviewCache(cacheQuery, settings.model, prefs.summaryLanguage);
   if (cached) {
-    return ok({ overview: cached.overview, model: cached.model, estCostUsd: 0, cached: true });
+    return ok({ overview: cached.overview, model: cached.model, estCostUsd: 0, cached: true, clustersUsed });
   }
 
   const { system, user } = buildOverviewPrompt(query, clusters, {
     language: prefs.summaryLanguage,
-    limits: limitsFor(settings.provider),
+    limits,
+    mode,
   });
   const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), OVERVIEW_MAX_TOKENS);
   const reservation = await reserveBudget(estUsd);
@@ -173,8 +185,8 @@ export async function generateOverview(
     }
     const estCostUsd = bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage);
     await recordUsage(estCostUsd);
-    await writeOverviewCache(query, settings.model, prefs.summaryLanguage, overview);
-    return ok({ overview, model: settings.model, estCostUsd, cached: false });
+    await writeOverviewCache(cacheQuery, settings.model, prefs.summaryLanguage, overview);
+    return ok({ overview, model: settings.model, estCostUsd, cached: false, clustersUsed });
   } finally {
     reservation.value.release();
   }

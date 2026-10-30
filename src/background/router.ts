@@ -58,7 +58,7 @@ async function handleOverview(
   if (clusters.length === 0) {
     return err(appError('INTERNAL', 'Those stories are no longer available. Refresh and retry.'));
   }
-  return generateOverview(req.query, clusters, provider.value);
+  return generateOverview(req.query, clusters, provider.value, req.mode);
 }
 
 async function handleTestKey(req: Extract<Request, { type: 'settings/testKey' }>): Promise<Resp<'settings/testKey'>> {

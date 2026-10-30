@@ -10,6 +10,7 @@ import { applyTheme } from './lib/theme';
 import { initRouter, type Route, type AppContext } from './router';
 import { renderFeed } from './views/feed';
 import { renderSearch } from './views/search';
+import { renderSituation } from './views/situation';
 import { renderSummary } from './views/summary';
 import { renderCompare } from './views/compare';
 import { renderSources } from './views/sources';
@@ -31,6 +32,9 @@ function dispatch(route: Route): void {
       break;
     case 'search':
       renderSearch(root, ctx, route.query ?? '');
+      break;
+    case 'situation':
+      renderSituation(root, ctx, route.topic);
       break;
     case 'summary':
       renderSummary(root, ctx, route.cluster, route.summaryType);

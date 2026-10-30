@@ -28,3 +28,24 @@ export function shortAge(iso: string, now: number = Date.now()): string {
   if (diff < DAY) return `${Math.floor(diff / HOUR)}h ago`;
   return new Date(then).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
+
+interface Timed {
+  readonly newestAt: string;
+}
+
+/**
+ * Split items (newest first) into those newer than `since` and the rest. With
+ * no `since` (first visit) the last 24h counts as new so the view isn't empty.
+ */
+export function splitSince<T extends Timed>(
+  items: readonly T[],
+  since: string | null,
+  now: number = Date.now(),
+): { readonly fresh: readonly T[]; readonly earlier: readonly T[] } {
+  const cutoff = since ? Date.parse(since) || 0 : now - DAY;
+  const sorted = [...items].sort((a, b) => (Date.parse(b.newestAt) || 0) - (Date.parse(a.newestAt) || 0));
+  return {
+    fresh: sorted.filter((c) => (Date.parse(c.newestAt) || 0) > cutoff),
+    earlier: sorted.filter((c) => (Date.parse(c.newestAt) || 0) <= cutoff),
+  };
+}

@@ -9,6 +9,7 @@ export type Route =
   | { readonly view: 'firstrun' }
   | { readonly view: 'feed' }
   | { readonly view: 'search'; readonly query?: string }
+  | { readonly view: 'situation'; readonly topic: string }
   | { readonly view: 'summary'; readonly cluster: StoryCluster; readonly summaryType: SummaryType }
   | { readonly view: 'compare'; readonly cluster: StoryCluster }
   | { readonly view: 'sources'; readonly cluster: StoryCluster }

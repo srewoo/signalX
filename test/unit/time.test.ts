@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { relativeTime, shortAge } from '../../src/panel/lib/time';
+import { relativeTime, shortAge, splitSince } from '../../src/panel/lib/time';
 
 const NOW = Date.parse('2026-06-03T12:00:00.000Z');
 const iso = (msAgo: number): string => new Date(NOW - msAgo).toISOString();
@@ -62,5 +62,25 @@ describe('shortAge', () => {
 
   it('should return empty string when given an unparseable date', () => {
     expect(shortAge('garbage', NOW)).toBe('');
+  });
+});
+
+describe('splitSince', () => {
+  const items = [
+    { id: 'old', newestAt: iso(3 * DAY) },
+    { id: 'new', newestAt: iso(HOUR) },
+    { id: 'mid', newestAt: iso(10 * HOUR) },
+  ];
+
+  it('should split on the last-visit timestamp, newest first', () => {
+    const { fresh, earlier } = splitSince(items, iso(5 * HOUR), NOW);
+    expect(fresh.map((c) => c.id)).toEqual(['new']);
+    expect(earlier.map((c) => c.id)).toEqual(['mid', 'old']);
+  });
+
+  it('should treat the last 24h as new on first visit', () => {
+    const { fresh, earlier } = splitSince(items, null, NOW);
+    expect(fresh.map((c) => c.id)).toEqual(['new', 'mid']);
+    expect(earlier.map((c) => c.id)).toEqual(['old']);
   });
 });

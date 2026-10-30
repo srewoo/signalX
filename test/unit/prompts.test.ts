@@ -103,6 +103,11 @@ describe('buildComparePrompt', () => {
 });
 
 describe('buildOverviewPrompt', () => {
+  it('should ask for what is new in latest mode, landscape otherwise', () => {
+    expect(buildOverviewPrompt('q', [cluster], { mode: 'latest' }).system).toContain('what is NEW');
+    expect(buildOverviewPrompt('q', [cluster]).system).toContain('news landscape');
+  });
+
   const second: StoryCluster = {
     id: 'c2',
     headline: 'Markets rally on rate decision',

@@ -183,7 +183,7 @@ async function generateOverview(
 }
 
 /** Dashed keyless prompt (unchanged behavior): nudge to add a key in Settings. */
-function keylessOverviewCard(count: number): HTMLElement {
+export function keylessOverviewCard(count: number): HTMLElement {
   return el('div', { class: 'card dashed' }, [
     el('div', { class: 'meta' }, [el('span', { class: 'src ai-overview muted' }, [icon('sparkles', 13), el('span', {}, ['AI Overview'])])]),
     el('p', { class: 'hint' }, [
@@ -198,10 +198,10 @@ function keylessOverviewCard(count: number): HTMLElement {
 }
 
 /** Skeleton lines inside the pinned overview card while the model responds. */
-function overviewLoadingCard(): HTMLElement {
+export function overviewLoadingCard(label = 'AI Overview'): HTMLElement {
   return el('div', { class: 'card' }, [
     el('div', { class: 'meta' }, [
-      el('span', { class: 'src ai-overview' }, [icon('sparkles', 13), el('span', {}, ['AI Overview'])]),
+      el('span', { class: 'src ai-overview' }, [icon('sparkles', 13), el('span', {}, [label])]),
       el('span', { class: 'dot' }),
       el('span', { class: 'gen-live' }, ['Generating…']),
     ]),
@@ -212,10 +212,10 @@ function overviewLoadingCard(): HTMLElement {
 }
 
 /** Completed overview: prose + small gen-meta (model · cost, or cached · $0.000). */
-function overviewResultCard(overview: string, model: string, estCostUsd: number, cached: boolean): HTMLElement {
+export function overviewResultCard(overview: string, model: string, estCostUsd: number, cached: boolean, label = 'AI Overview'): HTMLElement {
   const meta = cached ? 'cached · $0.000' : `${model} · ~$${estCostUsd.toFixed(3)}`;
   return el('div', { class: 'card' }, [
-    el('div', { class: 'meta' }, [el('span', { class: 'src ai-overview' }, [icon('sparkles', 13), el('span', {}, ['AI Overview'])])]),
+    el('div', { class: 'meta' }, [el('span', { class: 'src ai-overview' }, [icon('sparkles', 13), el('span', {}, [label])])]),
     el('p', { class: 'overview-prose' }, [overview]),
     el('div', { class: 'gen-meta', style: 'margin: 8px 0 0;' }, [
       el('span', { class: 'ok' }, [icon('check', 12), el('span', {}, ['Generated'])]),
@@ -231,7 +231,7 @@ function overviewResultCard(overview: string, model: string, estCostUsd: number,
  * every AppErrorCode maps to actionable recovery; NO_KEY/INVALID_KEY route to
  * Settings, the rest offer Retry.
  */
-function overviewErrorCard(error: AppError, onRetry: () => void): HTMLElement {
+export function overviewErrorCard(error: AppError, onRetry: () => void): HTMLElement {
   return errorCard(error, {
     onRetry,
     onUpdateKey: () => navigate({ view: 'settings' }),
@@ -241,7 +241,7 @@ function overviewErrorCard(error: AppError, onRetry: () => void): HTMLElement {
   });
 }
 
-function resultList(clusters: readonly StoryCluster[]): HTMLElement {
+export function resultList(clusters: readonly StoryCluster[]): HTMLElement {
   const cards = clusters.map((cluster) =>
     storyCard(cluster, {
       onOpen: () => navigate({ view: 'summary', cluster, summaryType: 'short' }),

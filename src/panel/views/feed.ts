@@ -143,11 +143,11 @@ function trendingSection(topics: readonly string[]): HTMLElement {
   ]);
 }
 
-/** Followed-topic chips (tap → search). Hidden while nothing is followed. */
+/** Followed-topic chips (tap → situation view). Hidden while nothing is followed. */
 function followingSection(prefs: Preferences | null): HTMLElement | null {
   if (!prefs || prefs.followedTopics.length === 0) return null;
   const chips = prefs.followedTopics.map((t) =>
-    el('button', { class: 'topic-chip', onClick: () => navigate({ view: 'search', query: t }) }, [`★ ${t}`]),
+    el('button', { class: 'topic-chip', onClick: () => navigate({ view: 'situation', topic: t }) }, [`★ ${t}`]),
   );
   return el('div', {}, [
     el('div', { class: 'section-h' }, ['Following']),

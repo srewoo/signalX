@@ -1,4 +1,4 @@
-import type { ProviderId, StoryCluster, SummaryType } from '../../shared/contracts';
+import type { OverviewMode, ProviderId, StoryCluster, SummaryType } from '../../shared/contracts';
 
 /** Versioned prompt builders. Bump PROMPT_VERSION on any wording/schema change. */
 
@@ -141,6 +141,8 @@ export interface PromptContext {
   readonly language?: string;
   /** Provider prompt budget; defaults to the full-size cloud limits. */
   readonly limits?: PromptLimits;
+  /** Overview prompts only; defaults to 'landscape'. */
+  readonly mode?: OverviewMode;
 }
 
 const SUMMARY_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, matching exactly:
@@ -209,10 +211,15 @@ export function buildOverviewPrompt(
   clusters: readonly StoryCluster[],
   ctx: PromptContext = {},
 ): PromptBundle {
+  const task = ctx.mode === 'latest'
+    ? 'write a neutral 2-3 sentence plain-text brief of what is NEW in this developing ' +
+      'situation, leading with the most significant change. These clusters are only the ' +
+      'stories that arrived since the reader last checked. '
+    : 'write a neutral 2-3 sentence plain-text overview of the current news landscape ' +
+      'for that query. ';
   const system =
     'You are a precise news editor. Given a search query and a set of clustered ' +
-    'headlines from multiple outlets, write a neutral 2-3 sentence plain-text overview ' +
-    'of the current news landscape for that query. Synthesize across the clusters; do not ' +
+    'headlines from multiple outlets, ' + task + 'Synthesize across the clusters; do not ' +
     'invent facts beyond the provided headlines and snippets. ' +
     UNTRUSTED_NOTICE +
     'Return plain prose only — no JSON, no markdown, no bullet points, no headings.' +
