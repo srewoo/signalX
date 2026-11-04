@@ -16,6 +16,7 @@ const BOILERPLATE_RE = new RegExp(
     'advertisement', 'sponsored', 'follow us', 'share this', 'read more',
     'related articles', 'all rights reserved', 'terms of (use|service)',
     'privacy policy', 'download (the|our) app', 'click here',
+    'delivered to your inbox', 'products and services',
   ].join('|'),
   'i',
 );

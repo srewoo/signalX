@@ -13,6 +13,9 @@ const sectionsSchema = z.object({
   importantQuotes: z.array(z.string()).default([]),
   whatHappensNext: z.string().default(''),
   keyFacts: z.array(z.string()).optional(),
+  // Lenient: models sometimes return "8" or omit it — never fail the summary.
+  importance: z.coerce.number().min(0).max(10).optional().catch(undefined),
+  importanceReason: z.string().optional().catch(undefined),
 });
 
 const comparisonSchema = z.object({
@@ -141,6 +144,8 @@ export function parseSummarySections(text: string): SummarySections {
         importantQuotes: d.importantQuotes,
         whatHappensNext: d.whatHappensNext,
         ...(d.keyFacts ? { keyFacts: d.keyFacts } : {}),
+        ...(d.importance !== undefined ? { importance: Math.round(d.importance) } : {}),
+        ...(d.importanceReason ? { importanceReason: d.importanceReason } : {}),
       };
     }
   }

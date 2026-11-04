@@ -14,7 +14,8 @@ export type Route =
   | { readonly view: 'compare'; readonly cluster: StoryCluster }
   | { readonly view: 'sources'; readonly cluster: StoryCluster }
   | { readonly view: 'saved' }
-  | { readonly view: 'settings' };
+  | { readonly view: 'settings' }
+  | { readonly view: 'setup' };
 
 export type NavTab = 'feed' | 'search' | 'saved' | 'settings';
 

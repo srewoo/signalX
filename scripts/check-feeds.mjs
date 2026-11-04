@@ -33,6 +33,21 @@ const PROFILES = [
   },
 ];
 
+// A feed can return 200 with items yet be frozen (WSJ's old host served Jan
+// 2025 items until 2026-11). Fail when the NEWEST item is older than this.
+const STALE_DAYS = 30;
+const DATE_RE = /<(?:pubDate|updated|published|dc:date)>\s*(?:<!\[CDATA\[)?([^<\]]+)/g;
+
+/** Newest parseable item date in the body, or null when the feed carries none. */
+function newestDate(body) {
+  let newest = null;
+  for (const m of body.matchAll(DATE_RE)) {
+    const t = Date.parse(m[1].trim());
+    if (!Number.isNaN(t) && (newest === null || t > newest)) newest = t;
+  }
+  return newest;
+}
+
 async function check(url, profile = 0) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15_000);
@@ -46,6 +61,11 @@ async function check(url, profile = 0) {
     const body = await res.text();
     const items = (body.match(/<(item|entry)[\s>]/g) ?? []).length;
     if (items === 0) return { url, ok: false, reason: 'no items' };
+    const newest = newestDate(body);
+    if (newest !== null) {
+      const ageDays = Math.floor((Date.now() - newest) / 86_400_000);
+      if (ageDays > STALE_DAYS) return { url, ok: false, reason: `stale (newest item ${ageDays}d old)` };
+    }
     return { url, ok: true, items };
   } catch (e) {
     return { url, ok: false, reason: e instanceof Error ? e.name : 'fetch failed' };

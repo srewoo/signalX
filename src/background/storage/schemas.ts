@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+const profileEnum = z.enum(['general', 'tech-news', 'tech-blog', 'ai-creator', 'finance-news']);
+
 /** Zod schemas validating everything we read back out of chrome.storage. */
 
 export const providerIdSchema = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama', 'nano']);
@@ -44,6 +46,7 @@ export const preferencesSchema = z.object({
   summaryLanguage: z.string().min(1).default('auto'),
   followedTopics: z.array(z.string()).max(10).readonly().default([]),
   digestEnabled: z.boolean().default(false),
+  summaryProfile: profileEnum.or(z.literal('auto')).default('auto'),
 });
 
 export const folderSchema = z.object({
@@ -67,12 +70,15 @@ const summarySectionsSchema = z.object({
   importantQuotes: z.array(z.string()).readonly(),
   whatHappensNext: z.string(),
   keyFacts: z.array(z.string()).readonly().optional(),
+  importance: z.number().optional(),
+  importanceReason: z.string().optional(),
 });
 
 const summarySchema = z.object({
   clusterId: z.string(),
   type: z.enum(['short', 'detailed', 'keyfacts']),
   sections: summarySectionsSchema,
+  profile: profileEnum.optional(),
   model: z.string(),
   latencyMs: z.number(),
   estCostUsd: z.number(),

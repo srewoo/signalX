@@ -5,18 +5,18 @@ import type { Category, CountryCode } from '../../src/shared/contracts';
 const COUNTRIES: readonly CountryCode[] = [
   'IN', 'US', 'GB', 'AU', 'SG', 'AE', 'CA', 'IE', 'DE', 'FR', 'JP', 'BR', 'ZA', 'GLOBAL',
 ];
-const CATEGORIES: readonly Category[] = ['top', 'tech', 'business', 'politics', 'sports', 'world'];
+const CATEGORIES: readonly Category[] = ['top', 'tech', 'business', 'finance', 'politics', 'sports', 'world'];
 
 /** URLs that represent a publisher's general/home/top feed (never allowed for a category). */
 const HOME_FEED_URLS = new Set([
   'https://feeds.bbci.co.uk/news/rss.xml',
-  'https://timesofindia.indiatimes.com/rssfeeds/1221656.cms',
+  'https://timesofindia.indiatimes.com/rssfeedstopstories.cms',
   'https://www.hindustantimes.com/feeds/rss/latest/rssfeed.xml',
   'https://www.thehindu.com/news/feeder/default.rss',
   'https://indianexpress.com/feed/',
   'https://feeds.feedburner.com/ndtvnews-top-stories',
   'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
-  'https://feeds.a.dj.com/rss/RSSWorldNews.xml',
+  'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
   'https://www.theguardian.com/uk/rss',
   'https://www.theguardian.com/au/rss',
   'https://www.smh.com.au/rss/feed.xml',
@@ -41,8 +41,7 @@ const HOME_FEED_URLS = new Set([
   'https://asia.nikkei.com/rss/feed/nar',
   'https://japantoday.com/feed',
   'https://feeds.folha.uol.com.br/emcimadahora/rss091.xml',
-  'https://agenciabrasil.ebc.com.br/rss.xml',
-  'https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss',
+  'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml',
 ]);
 
 describe('feed sources — category awareness (BUG 1)', () => {

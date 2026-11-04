@@ -26,6 +26,7 @@ export type Category =
   | 'top'
   | 'tech'
   | 'business'
+  | 'finance'
   | 'politics'
   | 'sports'
   | 'world';
@@ -50,6 +51,9 @@ export interface StoryCluster {
 
 export type SummaryType = 'short' | 'detailed' | 'keyfacts';
 
+/** Editorial profile applied to a summary (see background/llm/profiles.ts). */
+export type ProfileId = 'general' | 'tech-news' | 'tech-blog' | 'ai-creator' | 'finance-news';
+
 /** 'latest' = "what's new" brief over just-arrived clusters (Situation view). */
 export type OverviewMode = 'landscape' | 'latest';
 
@@ -60,17 +64,49 @@ export interface SummarySections {
   readonly whatHappensNext: string;
   /** keyfacts type only */
   readonly keyFacts?: readonly string[];
+  /** 0–10 importance under the profile's rubric; absent when the model omits it. */
+  readonly importance?: number;
+  readonly importanceReason?: string;
 }
 
 export interface Summary {
   readonly clusterId: string;
   readonly type: SummaryType;
   readonly sections: SummarySections;
+  /** Profile that shaped this summary; absent on summaries saved before profiles. */
+  readonly profile?: ProfileId;
   readonly model: string;
   readonly latencyMs: number;
   readonly estCostUsd: number;
   readonly cached: boolean;
   readonly generatedAt: string;
+}
+
+/** Setup-step recommendation; feedIds index shared/recommendedFeeds.ts. */
+export interface SetupPlan {
+  readonly feedIds: readonly string[];
+  readonly followedTopics: readonly string[];
+  readonly summaryProfile: ProfileId | 'auto';
+  /** false = keyless keyword match (no AI configured, or the AI call failed). */
+  readonly usedAi: boolean;
+}
+
+/** Providers with hosted web search (grounded research). Nano/Ollama have none. */
+export const RESEARCH_PROVIDERS: readonly ProviderId[] = ['anthropic', 'openai', 'gemini', 'openrouter'];
+
+export interface ResearchSource {
+  readonly title: string;
+  readonly url: string; // https only
+}
+
+/** Opt-in grounded web research for a story (see background/llm/research.ts). */
+export interface Research {
+  readonly clusterId: string;
+  readonly background: string;
+  readonly sources: readonly ResearchSource[];
+  readonly model: string;
+  readonly estCostUsd: number;
+  readonly cached: boolean;
 }
 
 export interface SourceComparison {
@@ -131,6 +167,8 @@ export interface Preferences {
   readonly followedTopics: readonly string[];
   /** 6-hourly background digest notifications for followed topics. */
   readonly digestEnabled: boolean;
+  /** Editorial profile for summaries; 'auto' matches one per story. */
+  readonly summaryProfile: ProfileId | 'auto';
 }
 
 // ───────────────────────── Custom feeds ─────────────────────────
@@ -206,12 +244,15 @@ export type Request =
   // background can resolve it even if it has been evicted from the session
   // index. clusterId remains the source of truth; the payload is a fallback.
   | { readonly type: 'compare/get'; readonly clusterId: string; readonly cluster?: StoryCluster }
+  | { readonly type: 'research/get'; readonly clusterId: string; readonly cluster?: StoryCluster }
+  | { readonly type: 'setup/recommend'; readonly interests: string }
   | { readonly type: 'settings/getProvider' }
   | { readonly type: 'settings/setProvider'; readonly settings: ProviderSettings }
   | { readonly type: 'settings/testKey'; readonly settings: ProviderSettings }
   | { readonly type: 'settings/listModels'; readonly settings: ProviderSettings }
   | { readonly type: 'settings/getPrefs' }
-  | { readonly type: 'settings/setPrefs'; readonly prefs: Preferences }
+  /** Partial update merged into the STORED prefs in the background (never a stale full copy). */
+  | { readonly type: 'settings/patchPrefs'; readonly patch: Partial<Preferences> }
   | { readonly type: 'bookmarks/listFolders' }
   | { readonly type: 'bookmarks/createFolder'; readonly name: string }
   | { readonly type: 'bookmarks/save'; readonly item: SavedItem }
@@ -237,13 +278,15 @@ export interface ResponseMap {
   'search/overview': { overview: string; model: string; estCostUsd: number; cached: boolean; clustersUsed: number };
   'summary/get': Summary | null;
   'compare/get': SourceComparison;
+  'research/get': Research;
+  'setup/recommend': SetupPlan;
   'settings/getProvider': ProviderPublic | null;
   'settings/setProvider': void;
   'settings/testKey': { valid: boolean };
   /** Live model list from the provider's /models API; 'fallback' = static catalog (API unreachable). */
   'settings/listModels': { models: readonly { id: string; label: string }[]; source: 'live' | 'fallback' };
   'settings/getPrefs': Preferences;
-  'settings/setPrefs': void;
+  'settings/patchPrefs': Preferences;
   'bookmarks/listFolders': readonly Folder[];
   'bookmarks/createFolder': Folder;
   'bookmarks/save': void;
@@ -318,4 +361,5 @@ export const DEFAULT_PREFS: Preferences = {
   summaryLanguage: 'auto',
   followedTopics: [],
   digestEnabled: false,
+  summaryProfile: 'auto',
 };

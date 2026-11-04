@@ -17,6 +17,7 @@ import { openSummaryStream, send, type StreamController } from '../lib/messaging
 import { navigate, navEpoch, onLeave, type AppContext } from '../router';
 import { renderSummarySections } from './summarySections';
 import { exportButton, timelineSection } from './summaryExtras';
+import { researchSection } from './research';
 import type { StoryCluster, SummaryType, Summary, SummarySections } from '../../shared/contracts';
 
 interface Session {
@@ -209,6 +210,7 @@ function renderComplete(s: Session, summary: Summary): void {
       el('button', { class: 'act-btn', onClick: () => navigate({ view: 'sources', cluster: s.cluster }) }, [`Sources (${s.cluster.articles.length})`]),
       exportButton(s.cluster, summary),
     ]),
+    researchSection(s.cluster),
     timelineSection(s.cluster),
   );
 }

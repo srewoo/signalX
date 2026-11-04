@@ -1,6 +1,6 @@
 /** Static display catalogs: countries, categories, providers, models, source pips. */
 
-import type { CountryCode, Category, ProviderId, SummaryType } from '../../shared/contracts';
+import type { CountryCode, Category, ProfileId, ProviderId, SummaryType } from '../../shared/contracts';
 
 export const COUNTRIES: readonly { code: CountryCode; name: string }[] = [
   { code: 'IN', name: 'India' },
@@ -27,6 +27,7 @@ export const CATEGORIES: readonly { id: Category; label: string }[] = [
   { id: 'top', label: 'Top' },
   { id: 'tech', label: 'Tech' },
   { id: 'business', label: 'Business' },
+  { id: 'finance', label: 'Finance' },
   { id: 'politics', label: 'Politics' },
   { id: 'sports', label: 'Sports' },
   { id: 'world', label: 'World' },
@@ -118,3 +119,27 @@ export function perspClass(sourceName: string): string {
 export function pipInitial(sourceName: string): string {
   return (sourceName.trim()[0] ?? '?').toUpperCase();
 }
+
+/** Summary profiles for Settings, plus the section headings each one uses. */
+export const PROFILE_OPTIONS: readonly { id: ProfileId | 'auto'; label: string }[] = [
+  { id: 'auto', label: 'Auto (match each story)' },
+  { id: 'general', label: 'General news' },
+  { id: 'tech-news', label: 'Tech news' },
+  { id: 'tech-blog', label: 'Engineering deep dives' },
+  { id: 'ai-creator', label: 'AI content creator' },
+  { id: 'finance-news', label: 'Finance news' },
+];
+
+export interface SectionLabels {
+  readonly what: string;
+  readonly events: string;
+  readonly next: string;
+}
+
+export const PROFILE_SECTIONS: Readonly<Record<ProfileId, SectionLabels>> = {
+  general: { what: 'What happened', events: 'Key events', next: 'What happens next' },
+  'tech-news': { what: 'What changed', events: 'Key details', next: 'Impact' },
+  'tech-blog': { what: 'Background & problem', events: 'Approach', next: 'Takeaways' },
+  'ai-creator': { what: 'Summary', events: 'Hooks', next: 'Content angles' },
+  'finance-news': { what: 'What moved', events: 'Key figures', next: 'What to watch' },
+};

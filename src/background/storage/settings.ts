@@ -108,6 +108,21 @@ export async function getPrefs(): Promise<Preferences> {
 }
 
 export async function setPrefs(prefs: Preferences): Promise<void> {
-  const parsed = preferencesSchema.parse(prefs);
-  await writeRaw(local(), PREFS_KEY, parsed);
+  await withSerializedWrite(PREFS_KEY, async () => {
+    await writeRaw(local(), PREFS_KEY, preferencesSchema.parse(prefs));
+  });
+}
+
+/**
+ * Merge a partial update into the stored prefs inside the serialized write, so
+ * two fields changed back-to-back (or from two views) can't overwrite each
+ * other with stale copies. Returns the merged prefs.
+ */
+export async function patchPrefs(patch: Partial<Preferences>): Promise<Preferences> {
+  let next: Preferences = DEFAULT_PREFS;
+  await withSerializedWrite(PREFS_KEY, async () => {
+    next = preferencesSchema.parse({ ...(await getPrefs()), ...patch });
+    await writeRaw(local(), PREFS_KEY, next);
+  });
+  return next;
 }

@@ -24,7 +24,7 @@ describe('getPrefs / setPrefs', () => {
 
   it('should round-trip valid preferences through set then get', async () => {
     const { getPrefs, setPrefs } = await load();
-    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark', monthlyBudgetUsd: 0, summaryLanguage: 'auto', followedTopics: [], digestEnabled: false };
+    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark', monthlyBudgetUsd: 0, summaryLanguage: 'auto', followedTopics: [], digestEnabled: false, summaryProfile: 'finance-news' };
     await setPrefs(prefs);
     expect(await getPrefs()).toEqual(prefs);
   });
@@ -137,5 +137,28 @@ describe('session-only key storage', () => {
     expect(got?.provider).toBe('ollama');
     expect(got?.apiKey).toBe('');
     expect((await getProviderPublic())?.hasKey).toBe(true);
+  });
+});
+
+describe('patchPrefs', () => {
+  it('should keep both fields when two patches race (no stale full-copy overwrite)', async () => {
+    const { getPrefs, patchPrefs } = await load();
+    await Promise.all([patchPrefs({ country: 'US' }), patchPrefs({ summaryLanguage: 'Hindi' })]);
+    const prefs = await getPrefs();
+    expect(prefs.country).toBe('US');
+    expect(prefs.summaryLanguage).toBe('Hindi');
+  });
+
+  it('should return the merged prefs and leave untouched fields as stored', async () => {
+    const { patchPrefs } = await load();
+    await patchPrefs({ theme: 'dark' });
+    const merged = await patchPrefs({ digestEnabled: true });
+    expect(merged).toMatchObject({ theme: 'dark', digestEnabled: true, country: DEFAULT_PREFS.country });
+  });
+
+  it('should reject a patch that fails validation without writing', async () => {
+    const { getPrefs, patchPrefs } = await load();
+    await expect(patchPrefs({ country: 'XX' } as unknown as Partial<Preferences>)).rejects.toBeDefined();
+    expect(await getPrefs()).toEqual(DEFAULT_PREFS);
   });
 });

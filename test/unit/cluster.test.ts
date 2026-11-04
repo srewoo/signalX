@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clusterArticles, pinClusters, tokenize } from '../../src/background/feeds/cluster';
+import { clusterArticles, outletCount, pinClusters, rankClusters, tokenize } from '../../src/background/feeds/cluster';
 import type { Article, StoryCluster } from '../../src/shared/contracts';
 
 const BASE = '2026-06-03T12:00:00.000Z';
@@ -257,5 +257,47 @@ describe('pinClusters', () => {
     const b = cluster('b', '2026-06-03T11:00:00.000Z');
     const out = pinClusters([a, b], () => true);
     expect(out.map((x) => x.id)).toEqual(['a', 'b']);
+  });
+});
+
+describe('outletCount', () => {
+  it('should count distinct publishers by name, ignoring case and shared sourceIds', () => {
+    const c: StoryCluster = {
+      id: 'c', headline: 'h', newestAt: BASE,
+      articles: [
+        article({ id: '1', title: 't', sourceId: 'gnews', sourceName: 'Reuters' }),
+        article({ id: '2', title: 't', sourceId: 'gnews', sourceName: 'reuters ' }),
+        article({ id: '3', title: 't', sourceId: 'gnews', sourceName: 'BBC' }),
+      ],
+    };
+    expect(outletCount(c)).toBe(2);
+  });
+});
+
+describe('rankClusters', () => {
+  const NOW = Date.parse(BASE);
+  const hoursAgo = (h: number): string => new Date(NOW - h * 3_600_000).toISOString();
+  const cl = (id: string, outlets: number, at: string): StoryCluster => ({
+    id, headline: id, newestAt: at,
+    articles: Array.from({ length: outlets }, (_, i) =>
+      article({ id: `${id}${i}`, title: id, sourceName: `Outlet ${i}`, publishedAt: at })),
+  });
+
+  it('should rank a widely covered story above a fresher single-source one', () => {
+    const out = rankClusters([cl('solo', 1, hoursAgo(0)), cl('big', 10, hoursAgo(3))], NOW);
+    expect(out.map((c) => c.id)).toEqual(['big', 'solo']);
+  });
+
+  it('should let a day-old story sink below a fresh small one', () => {
+    const out = rankClusters([cl('old', 5, hoursAgo(24)), cl('fresh', 2, hoursAgo(0))], NOW);
+    expect(out.map((c) => c.id)).toEqual(['fresh', 'old']);
+  });
+
+  it('should keep incoming order on ties and put undateable clusters last', () => {
+    const out = rankClusters(
+      [cl('bad', 9, 'not-a-date'), cl('a', 1, hoursAgo(1)), cl('b', 1, hoursAgo(1))],
+      NOW,
+    );
+    expect(out.map((c) => c.id)).toEqual(['a', 'b', 'bad']);
   });
 });

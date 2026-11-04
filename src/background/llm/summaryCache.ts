@@ -26,13 +26,15 @@ function entryKey(
   provider: ProviderId,
   model: string,
   language: string,
+  profilePref: string,
 ): string {
   // PROMPT_VERSION is part of the key so a prompt change invalidates stale
   // cached summaries instead of serving the old wording for up to the TTL.
   // `language` is part of the key so switching the AI output language yields a
   // fresh generation in the new language instead of the cached prior-language
   // one (the summary text differs by language; the cluster/model do not).
-  return `${PROMPT_VERSION}:${provider}:${model}:${type}:${language}:${clusterId}`;
+  // profilePref ('auto' or an explicit profile) changes the prompt, so it keys too.
+  return `${PROMPT_VERSION}:${provider}:${model}:${type}:${language}:${profilePref}:${clusterId}`;
 }
 
 async function readMap(): Promise<Record<string, z.infer<typeof cachedSummarySchema>>> {
@@ -49,10 +51,11 @@ export async function readSummaryCache(
   provider: ProviderId,
   model: string,
   language: string,
+  profilePref = 'auto',
   now = Date.now(),
 ): Promise<Summary | null> {
   const map = await readMap();
-  const entry = map[entryKey(clusterId, type, provider, model, language)];
+  const entry = map[entryKey(clusterId, type, provider, model, language, profilePref)];
   if (!entry) return null;
   const ts = Date.parse(entry.generatedAt) || 0;
   if (now - ts > TTL_MS) return null;
@@ -67,11 +70,12 @@ export async function writeSummaryCache(
   summary: Summary,
   provider: ProviderId,
   language: string,
+  profilePref = 'auto',
 ): Promise<void> {
   try {
     await withSerializedWrite(SUMMARY_KEY, async () => {
       const map = await readMap();
-      const k = entryKey(summary.clusterId, summary.type, provider, summary.model, language);
+      const k = entryKey(summary.clusterId, summary.type, provider, summary.model, language, profilePref);
       // Re-insert at the end so refreshed entries count as most-recent.
       delete map[k];
       map[k] = summary;

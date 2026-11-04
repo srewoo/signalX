@@ -13,7 +13,7 @@ import { PROVIDERS, defaultModel } from '../lib/catalog';
 import { clearModelField, modelField, persistIfVerified, refreshModels } from './settingsModels';
 import { send } from '../lib/messaging';
 import { navigate, onLeave, type AppContext } from '../router';
-import { countryField, languageField, lengthField, themeRow } from './settingsPrefs';
+import { countryField, languageField, lengthField, profileField, themeRow } from './settingsPrefs';
 import {
   customFeedsSection,
   deepSummariesRow,
@@ -98,11 +98,13 @@ function draw(content: HTMLElement, ctx: AppContext, prefs: Preferences, draft: 
     el('div', { class: 'section-h', style: 'margin-top:18px;' }, ['Preferences']),
     countryField(prefs, ctx),
     lengthField(prefs),
+    profileField(prefs),
     languageField(prefs),
     themeRow(prefs),
     deepSummariesRow(),
     digestRow(prefs),
     el('div', { class: 'section-h', style: 'margin-top:18px;' }, ['Sources']),
+    el('button', { class: 'act-btn', style: 'width:100%; margin-bottom:10px;', onClick: () => navigate({ view: 'setup' }) }, ['Personalize: recommend sources & topics']),
     customFeedsSection(),
     sourceHealthSection(),
     honestSecurityNote(),

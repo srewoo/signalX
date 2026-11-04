@@ -1,20 +1,19 @@
 /** Preference fields for the Settings screen (split out of settings.ts for size). */
 
 import { el } from '../lib/dom';
-import { COUNTRIES, SUMMARY_LENGTHS } from '../lib/catalog';
+import { COUNTRIES, PROFILE_OPTIONS, SUMMARY_LENGTHS } from '../lib/catalog';
 import { applyTheme } from '../lib/theme';
 import { send } from '../lib/messaging';
 import type { AppContext } from '../router';
-import type { CountryCode, Preferences, SummaryType } from '../../shared/contracts';
+import type { CountryCode, Preferences, ProfileId, SummaryType } from '../../shared/contracts';
 
 export function countryField(prefs: Preferences, ctx: AppContext): HTMLElement {
   const options = COUNTRIES.map((c) => el('option', { value: c.code }, [c.name]));
   const select = el('select', { class: 'select', 'aria-label': 'Default country' }, options);
   select.value = prefs.country;
   select.addEventListener('change', () => {
-    const next: Preferences = { ...prefs, country: select.value as CountryCode };
-    ctx.country = next.country;
-    void send({ type: 'settings/setPrefs', prefs: next });
+    ctx.country = select.value as CountryCode;
+    void send({ type: 'settings/patchPrefs', patch: { country: ctx.country } });
   });
   return el('div', { class: 'field' }, [el('label', {}, ['Default country']), select]);
 }
@@ -24,9 +23,24 @@ export function lengthField(prefs: Preferences): HTMLElement {
   const select = el('select', { class: 'select', 'aria-label': 'Default summary length' }, options);
   select.value = prefs.defaultSummaryType;
   select.addEventListener('change', () => {
-    void send({ type: 'settings/setPrefs', prefs: { ...prefs, defaultSummaryType: select.value as SummaryType } });
+    void send({ type: 'settings/patchPrefs', patch: { defaultSummaryType: select.value as SummaryType } });
   });
   return el('div', { class: 'field' }, [el('label', {}, ['Default summary length']), select]);
+}
+
+export function profileField(prefs: Preferences): HTMLElement {
+  const options = PROFILE_OPTIONS.map((p) => el('option', { value: p.id }, [p.label]));
+  const select = el('select', { class: 'select', 'aria-label': 'Summary profile' }, options);
+  select.value = prefs.summaryProfile;
+  select.addEventListener('change', () => {
+    const summaryProfile = select.value as ProfileId | 'auto';
+    void send({ type: 'settings/patchPrefs', patch: { summaryProfile } });
+  });
+  return el('div', { class: 'field' }, [
+    el('label', {}, ['Summary profile']),
+    select,
+    el('div', { class: 'hint', style: 'margin-top:6px;' }, ['Shapes what each summary focuses on and how importance is scored. Auto picks tech, finance, engineering or general per story.']),
+  ]);
 }
 
 /** Output language for AI summaries/overviews; 'auto' = English. */
@@ -49,7 +63,7 @@ export function languageField(prefs: Preferences): HTMLElement {
   const select = el('select', { class: 'select', 'aria-label': 'AI output language' }, options);
   select.value = LANGUAGES.some((l) => l.id === prefs.summaryLanguage) ? prefs.summaryLanguage : 'auto';
   select.addEventListener('change', () => {
-    void send({ type: 'settings/setPrefs', prefs: { ...prefs, summaryLanguage: select.value } });
+    void send({ type: 'settings/patchPrefs', patch: { summaryLanguage: select.value } });
   });
   return el('div', { class: 'field' }, [
     el('label', {}, ['AI output language']),
@@ -74,7 +88,7 @@ export function themeRow(prefs: Preferences): HTMLElement {
       label.textContent = THEME_LABEL[next];
       toggle.className = next === 'dark' ? 'toggle' : 'toggle off';
       toggle.setAttribute('aria-label', `Dark mode: ${THEME_LABEL[next]}`);
-      void send({ type: 'settings/setPrefs', prefs });
+      void send({ type: 'settings/patchPrefs', patch: { theme: next } });
     },
   });
   return el('div', { class: 'pref-row' }, [

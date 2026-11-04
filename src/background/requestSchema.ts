@@ -4,7 +4,7 @@ import type { Request, StreamStart } from '../shared/contracts';
 /** Runtime validation of incoming messages from the panel before dispatch. */
 
 const country = z.enum(['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL']);
-const category = z.enum(['top', 'tech', 'business', 'politics', 'sports', 'world']);
+const category = z.enum(['top', 'tech', 'business', 'finance', 'politics', 'sports', 'world']);
 const summaryType = z.enum(['short', 'detailed', 'keyfacts']);
 const providerId = z.enum(['anthropic', 'openai', 'gemini', 'openrouter', 'ollama', 'nano']);
 
@@ -26,6 +26,7 @@ const preferences = z.object({
   summaryLanguage: z.string().min(1).max(40),
   followedTopics: z.array(z.string().min(1).max(80)).max(10),
   digestEnabled: z.boolean(),
+  summaryProfile: z.enum(['auto', 'general', 'tech-news', 'tech-blog', 'ai-creator', 'finance-news']),
 });
 
 const article = z.object({
@@ -100,12 +101,14 @@ export const requestSchema: z.ZodType<Request> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('search/query'), query: z.string(), country }),
   z.object({ type: z.literal('summary/get'), clusterId: z.string(), summaryType }),
   z.object({ type: z.literal('compare/get'), clusterId: z.string(), cluster: cluster.optional() }),
+  z.object({ type: z.literal('research/get'), clusterId: z.string(), cluster: cluster.optional() }),
+  z.object({ type: z.literal('setup/recommend'), interests: z.string().trim().min(2).max(500) }),
   z.object({ type: z.literal('settings/getProvider') }),
   z.object({ type: z.literal('settings/setProvider'), settings: providerSettings }),
   z.object({ type: z.literal('settings/testKey'), settings: providerSettings }),
   z.object({ type: z.literal('settings/listModels'), settings: providerSettings }),
   z.object({ type: z.literal('settings/getPrefs') }),
-  z.object({ type: z.literal('settings/setPrefs'), prefs: preferences }),
+  z.object({ type: z.literal('settings/patchPrefs'), patch: preferences.partial().strict() }),
   z.object({ type: z.literal('bookmarks/listFolders') }),
   z.object({ type: z.literal('bookmarks/createFolder'), name: z.string().min(1) }),
   z.object({ type: z.literal('bookmarks/save'), item: savedItem }),

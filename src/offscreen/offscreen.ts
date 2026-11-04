@@ -1,3 +1,4 @@
+import { Readability } from '@mozilla/readability';
 import { assembleExcerpt } from './extractCore';
 
 /**
@@ -47,10 +48,36 @@ function paragraphsOf(doc: Document): readonly string[] {
   return best.texts;
 }
 
+// Below this, Readability probably grabbed a teaser/paywall stub — use the
+// paragraph-density heuristic instead.
+const MIN_READABLE_CHARS = 400;
+
+/**
+ * Mozilla Readability (Firefox Reader View's engine) first; it handles far
+ * more layouts than the paragraph-density heuristic. Its output HTML is
+ * re-parsed inert and only paragraph TEXT is kept. Readability mutates the
+ * document it is given, so the fallback parses a fresh copy.
+ */
+function readabilityParagraphs(html: string): readonly string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const article = new Readability(doc, { charThreshold: MIN_READABLE_CHARS }).parse();
+  if (!article?.content || (article.textContent ?? '').trim().length < MIN_READABLE_CHARS) return [];
+  const clean = new DOMParser().parseFromString(article.content, 'text/html');
+  return [...clean.querySelectorAll('p')].map((p) => p.textContent ?? '');
+}
+
+/**
+ * Run both extractors and keep whichever yields more prose. Readability
+ * sometimes locks onto newsletter/footer chrome on list-style pages (seen on
+ * CNBC) while still clearing its length threshold, so "Readability if
+ * non-empty" would wrongly suppress a better heuristic result.
+ */
 export function extractFromHtml(html: string, maxChars: number): string {
+  const readable = assembleExcerpt(readabilityParagraphs(html), maxChars);
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const n of doc.querySelectorAll(STRIP_SELECTOR)) n.remove();
-  return assembleExcerpt(paragraphsOf(doc), maxChars);
+  const heuristic = assembleExcerpt(paragraphsOf(doc), maxChars);
+  return readable.length >= heuristic.length ? readable : heuristic;
 }
 
 chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) => {

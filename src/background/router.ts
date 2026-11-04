@@ -2,13 +2,15 @@ import type { ProviderSettings, Request, ResponseMap, Result } from '../shared/c
 import { err, ok } from './result';
 import { getFeed, getTrending, search } from './feeds/index';
 import { readSummaryCache } from './llm/summaryCache';
+import { generateResearch } from './llm/research';
+import { recommendSetup } from './setup';
 import { generateComparison, generateOverview } from './llm/generate';
 import { testKey } from './llm/client';
 import { listModels } from './llm/models';
 import { nanoAvailability } from './llm/providers/nano';
 import { getClusterById, resolveCluster } from './feeds/cache';
 import type { StoryCluster } from '../shared/contracts';
-import { getPrefs, getProvider, getProviderPublic, setPrefs, setProvider } from './storage/settings';
+import { getPrefs, getProvider, getProviderPublic, patchPrefs, setProvider } from './storage/settings';
 import {
   createFolder,
   listFolders,
@@ -43,6 +45,17 @@ async function handleCompare(
   const provider = await requireProvider();
   if (!provider.ok) return err(provider.error);
   return generateComparison(cluster, provider.value);
+}
+
+async function handleResearch(
+  clusterId: string,
+  fallback?: StoryCluster,
+): Promise<Resp<'research/get'>> {
+  const cluster = await resolveCluster(clusterId, fallback);
+  if (!cluster) return err(appError('INTERNAL', 'That story is no longer available. Refresh the feed.'));
+  const provider = await requireProvider();
+  if (!provider.ok) return err(provider.error);
+  return generateResearch(cluster, provider.value);
 }
 
 async function handleOverview(
@@ -81,12 +94,17 @@ export async function route(req: Request): Promise<Result<unknown>> {
       const cached = provider
         ? await readSummaryCache(
             req.clusterId, req.summaryType, provider.provider, provider.model, prefs.summaryLanguage,
+            prefs.summaryProfile,
           )
         : null;
       return ok(cached);
     }
     case 'compare/get':
       return handleCompare(req.clusterId, req.cluster);
+    case 'research/get':
+      return handleResearch(req.clusterId, req.cluster);
+    case 'setup/recommend':
+      return recommendSetup(req.interests, await getProvider());
     case 'settings/getProvider':
       // Public (keyless) shape only — the decrypted key never reaches the panel.
       return ok(await getProviderPublic());
@@ -109,11 +127,12 @@ export async function route(req: Request): Promise<Result<unknown>> {
     }
     case 'settings/getPrefs':
       return ok(await getPrefs());
-    case 'settings/setPrefs':
-      await setPrefs(req.prefs);
+    case 'settings/patchPrefs': {
+      const next = await patchPrefs(req.patch);
       // Digest alarm follows the digestEnabled/followedTopics prefs.
       void syncDigestAlarm();
-      return ok(undefined);
+      return ok(next);
+    }
     case 'bookmarks/listFolders':
       return ok(await listFolders());
     case 'bookmarks/createFolder':

@@ -33,7 +33,7 @@ export function usageSection(prefs: Preferences): HTMLElement {
   input.addEventListener('change', () => {
     const v = Number(input.value);
     const budget = Number.isFinite(v) && v > 0 ? Math.min(v, 10_000) : 0;
-    void send({ type: 'settings/setPrefs', prefs: { ...prefs, monthlyBudgetUsd: budget } });
+    void send({ type: 'settings/patchPrefs', patch: { monthlyBudgetUsd: budget } });
   });
 
   return el('div', { class: 'field' }, [
@@ -195,7 +195,7 @@ export function digestRow(prefs: Preferences): HTMLElement {
       enabled = !enabled;
       toggle.className = enabled ? 'toggle' : 'toggle off';
       setText(state, enabled ? 'On' : 'Off');
-      void send({ type: 'settings/setPrefs', prefs: { ...prefs, digestEnabled: enabled } });
+      void send({ type: 'settings/patchPrefs', patch: { digestEnabled: enabled } });
     },
   });
   return el('div', {}, [

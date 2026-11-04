@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SignalX - AI News Summaries",
-  "version": "1.8",
+  "version": "1.9",
   "description": "AI-powered news aggregator with instant summaries. Stay on top of the headlines without reading every full article.",
   "minimum_chrome_version": "114",
   "permissions": [
@@ -27,7 +27,7 @@
     "https://indianexpress.com/*",
     "https://feeds.feedburner.com/*",
     "https://rss.nytimes.com/*",
-    "https://feeds.a.dj.com/*",
+    "https://feeds.content.dowjones.io/*",
     "https://www.theguardian.com/*",
     "https://www.abc.net.au/*",
     "https://www.channelnewsasia.com/*",

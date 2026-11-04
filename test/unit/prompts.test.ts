@@ -141,3 +141,19 @@ describe('buildOverviewPrompt', () => {
     expect(user).toContain('BBC');
   });
 });
+
+describe('editorial rules', () => {
+  it('should apply claim-vs-fact and no-padding rules to every summary type', () => {
+    for (const type of ['short', 'detailed', 'keyfacts'] as const) {
+      const { system } = buildSummaryPrompt(cluster, type);
+      expect(system).toContain('announced, claimed, or planned');
+      expect(system).toContain('do not pad');
+    }
+  });
+
+  it('should not ask detailed summaries to speculate about what happens next', () => {
+    const { user } = buildSummaryPrompt(cluster, 'detailed');
+    expect(user).not.toContain('likely next steps');
+    expect(user).toContain('rather than speculating');
+  });
+});

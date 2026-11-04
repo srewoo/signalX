@@ -24,6 +24,7 @@ import {
 } from './parse';
 import { buildComparePrompt, buildOverviewPrompt, buildSummaryPrompt, limitsFor } from './prompts';
 import { readOverviewCache, writeOverviewCache } from './overviewCache';
+import { resolveProfile } from './profiles';
 import { readSummaryCache, writeSummaryCache } from './summaryCache';
 
 // Detailed needs real headroom (~300–450 words across sections) so it isn't
@@ -55,7 +56,7 @@ export async function generateSummary(
   // not satisfy a later request for the same cluster in Hindi.
   const prefs = await getPrefs();
   const cached = await readSummaryCache(
-    cluster.id, type, settings.provider, settings.model, prefs.summaryLanguage,
+    cluster.id, type, settings.provider, settings.model, prefs.summaryLanguage, prefs.summaryProfile,
   );
   if (cached) {
     onWhatHappened(cached.sections.whatHappened);
@@ -65,8 +66,10 @@ export async function generateSummary(
   // Deep summaries: full-article excerpts when the optional permission is
   // granted; an empty map degrades to the snippet-only prompt.
   const bodies = await fetchClusterBodies(cluster);
+  const profile = resolveProfile(cluster, prefs.summaryProfile);
   const { system, user } = buildSummaryPrompt(cluster, type, {
     bodies,
+    profile,
     language: prefs.summaryLanguage,
     limits: limitsFor(settings.provider),
   });
@@ -116,6 +119,7 @@ export async function generateSummary(
       clusterId: cluster.id,
       type,
       sections,
+      profile: profile.id,
       model: settings.model,
       latencyMs: Date.now() - started,
       estCostUsd: bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
@@ -123,7 +127,7 @@ export async function generateSummary(
       generatedAt: new Date().toISOString(),
     };
     await recordUsage(summary.estCostUsd);
-    await writeSummaryCache(summary, settings.provider, prefs.summaryLanguage);
+    await writeSummaryCache(summary, settings.provider, prefs.summaryLanguage, prefs.summaryProfile);
     return ok(summary);
   } finally {
     reservation.value.release();

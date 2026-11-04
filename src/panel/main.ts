@@ -16,6 +16,7 @@ import { renderCompare } from './views/compare';
 import { renderSources } from './views/sources';
 import { renderSaved } from './views/saved';
 import { renderSettings } from './views/settings';
+import { renderSetup } from './views/setup';
 import { renderFirstRun, hasSkippedOnboarding } from './views/firstrun';
 
 const ctx: AppContext = { country: DEFAULT_PREFS.country, category: 'top', hasProvider: false, providerId: null };
@@ -50,6 +51,9 @@ function dispatch(route: Route): void {
       break;
     case 'settings':
       renderSettings(root, ctx);
+      break;
+    case 'setup':
+      renderSetup(root);
       break;
   }
 }

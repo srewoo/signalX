@@ -15,6 +15,7 @@ import {
   NYT_CATEGORY,
   ST_CATEGORY,
   TOI_FEED_IDS,
+  TOI_TOP_URL,
   WSJ_CATEGORY,
 } from './nativeFeeds';
 
@@ -40,6 +41,7 @@ export interface FeedSource {
 }
 
 function toiUrl(category: Category): string | null {
+  if (category === 'top') return TOI_TOP_URL;
   const id = TOI_FEED_IDS[category];
   return id ? `https://timesofindia.indiatimes.com/rssfeeds/${id}.cms` : null;
 }

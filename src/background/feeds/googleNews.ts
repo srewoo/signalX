@@ -37,6 +37,7 @@ const CATEGORY_TERMS: Record<Category, string> = {
   top: '',
   tech: 'technology',
   business: 'business',
+  finance: 'markets',
   politics: 'politics',
   sports: 'sports',
   world: 'world',

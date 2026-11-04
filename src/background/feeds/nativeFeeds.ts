@@ -3,7 +3,7 @@ import type { Category } from '../../shared/contracts';
 /**
  * Native per-category RSS catalogs, one map per publisher. Every URL here was
  * verified live (2026-06) — dead or empty endpoints are deliberately omitted
- * rather than guessed (NYT sports: empty feed; WSJ politics: 403;
+ * rather than guessed (NYT sports: empty feed;
  * Straits Times tech: 400). Categories absent from a map resolve to null in
  * the registry — never a silent fallback to a home feed.
  *
@@ -15,14 +15,20 @@ export const BBC_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://feeds.bbci.co.uk/news/rss.xml',
   tech: 'https://feeds.bbci.co.uk/news/technology/rss.xml',
   business: 'https://feeds.bbci.co.uk/news/business/rss.xml',
+  finance: 'https://feeds.bbci.co.uk/news/business/economy/rss.xml',
   politics: 'https://feeds.bbci.co.uk/news/politics/rss.xml',
   world: 'https://feeds.bbci.co.uk/news/world/rss.xml',
   sports: 'https://feeds.bbci.co.uk/sport/rss.xml',
 };
 
+/**
+ * TOI top stories. Not an rssfeeds/<id>.cms section: the old top id 1221656
+ * still returns 200 but froze in Oct 2022 (caught by the freshness gate).
+ */
+export const TOI_TOP_URL = 'https://timesofindia.indiatimes.com/rssfeedstopstories.cms';
+
 /** TOI rssfeeds/<id>.cms — known-stable section ids only (no politics feed). */
 export const TOI_FEED_IDS: Partial<Record<Category, string>> = {
-  top: '1221656',
   tech: '66949542',
   business: '1898055',
   sports: '4719148',
@@ -70,15 +76,22 @@ export const NYT_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://rss.nytimes.com/services/xml/rss/nyt/HomePage.xml',
   tech: 'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml',
   business: 'https://rss.nytimes.com/services/xml/rss/nyt/Business.xml',
+  finance: 'https://rss.nytimes.com/services/xml/rss/nyt/Economy.xml',
   politics: 'https://rss.nytimes.com/services/xml/rss/nyt/Politics.xml',
   world: 'https://rss.nytimes.com/services/xml/rss/nyt/World.xml',
 };
 
-/** WSJ politics feed returns 403 — omitted. */
+/**
+ * WSJ moved to feeds.content.dowjones.io; the old feeds.a.dj.com URLs still
+ * return 200 but froze in Jan 2025 (caught 2026-11 — hence the freshness gate
+ * in scripts/check-feeds.mjs). The new host also serves a working politics feed.
+ */
 export const WSJ_CATEGORY: Partial<Record<Category, string>> = {
-  top: 'https://feeds.a.dj.com/rss/RSSWorldNews.xml',
-  tech: 'https://feeds.a.dj.com/rss/RSSWSJD.xml',
-  business: 'https://feeds.a.dj.com/rss/RSSMarketsMain.xml',
+  top: 'https://feeds.content.dowjones.io/public/rss/RSSWorldNews',
+  tech: 'https://feeds.content.dowjones.io/public/rss/RSSWSJD',
+  business: 'https://feeds.content.dowjones.io/public/rss/WSJcomUSBusiness',
+  finance: 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain',
+  politics: 'https://feeds.content.dowjones.io/public/rss/socialpoliticsfeed',
 };
 
 /** Category paths are edition-neutral; `top` is edition-specific (see registry). */
@@ -139,6 +152,7 @@ export const CNBC_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114',
   tech: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=19854910',
   business: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10001147',
+  finance: 'https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=10000664',
 };
 
 export const ESPN_CATEGORY: Partial<Record<Category, string>> = {
@@ -162,7 +176,8 @@ export const ARABIAN_BUSINESS_CATEGORY: Partial<Record<Category, string>> = {
 /** LiveMint section feeds; politics/sports have no stable native feed. */
 export const LIVEMINT_CATEGORY: Partial<Record<Category, string>> = {
   top: 'https://www.livemint.com/rss/news',
-  business: 'https://www.livemint.com/rss/markets',
+  business: 'https://www.livemint.com/rss/companies',
+  finance: 'https://www.livemint.com/rss/markets',
   tech: 'https://www.livemint.com/rss/technology',
 };
 
@@ -276,20 +291,25 @@ export const FOLHA_CATEGORY: Partial<Record<Category, string>> = {
   world: 'https://feeds.folha.uol.com.br/mundo/rss091.xml',
 };
 
-/** Agência Brasil (public broadcaster) firehose — top only. */
+/**
+ * Agência Brasil (public broadcaster) latest-news feed — top only. The old
+ * /rss.xml firehose froze in Aug 2023.
+ */
 export const AGENCIABRASIL_CATEGORY: Partial<Record<Category, string>> = {
-  top: 'https://agenciabrasil.ebc.com.br/rss.xml',
+  top: 'https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml',
 };
 
 /**
  * News24 (South Africa) via the capi24 feed host; sports feed is empty.
+ * No top feed: TopStories returns zero items and every alternative tried
+ * (feeds.news24.com, news24/News) is empty too (2026-11). fin24/Economy froze
+ * in May 2025 — business now uses news24/business.
  * SABC News was evaluated but dropped 2026-07: sabcnews.com/sabcnews/feed
  * consistently returns HTTP 503 to automated clients under both header
  * profiles — a hard block, not a transient outage. News24 covers ZA.
  */
 export const NEWS24_CATEGORY: Partial<Record<Category, string>> = {
-  top: 'https://feeds.capi24.com/v1/Search/articles/news24/TopStories/rss',
-  business: 'https://feeds.capi24.com/v1/Search/articles/fin24/Economy/rss',
+  business: 'https://feeds.capi24.com/v1/Search/articles/news24/business/rss',
   politics: 'https://feeds.capi24.com/v1/Search/articles/news24/Politics/rss',
   world: 'https://feeds.capi24.com/v1/Search/articles/news24/World/rss',
 };

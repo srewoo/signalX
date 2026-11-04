@@ -36,6 +36,7 @@ export function renderFirstRun(root: HTMLElement): void {
       'Headlines and search are free — no account, no key. Add your own AI key to unlock summaries and source comparison.',
     ]),
     el('button', { class: 'act-btn primary firstrun-btn', onClick: () => navigate({ view: 'settings' }) }, ['Add your AI key']),
+    el('button', { class: 'act-btn firstrun-btn', onClick: () => { markSkipped(); navigate({ view: 'setup' }); } }, ['Personalize my feed']),
     el('button', { class: 'act-btn borderless firstrun-btn', onClick: () => { markSkipped(); navigate({ view: 'feed' }); } }, ['Skip — browse without AI']),
     pageFooter(),
   ]);

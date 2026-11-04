@@ -12,11 +12,15 @@ export function isFollowed(prefs: Preferences, topic: string): boolean {
 
 /**
  * Toggle follow state for a topic and persist. Returns the updated prefs, or
- * the input prefs unchanged when at the cap or persistence failed.
+ * the input prefs unchanged when at the cap or persistence failed. The toggle
+ * is computed from FRESHLY read prefs — the caller's copy may be stale (e.g.
+ * topics added in Personalize since this view rendered).
  */
-export async function toggleFollow(prefs: Preferences, topic: string): Promise<Preferences> {
+export async function toggleFollow(stale: Preferences, topic: string): Promise<Preferences> {
   const t = topic.trim();
-  if (!t) return prefs;
+  if (!t) return stale;
+  const fresh = await send({ type: 'settings/getPrefs' });
+  const prefs = fresh.ok ? fresh.value : stale;
   let next: readonly string[];
   if (isFollowed(prefs, t)) {
     next = prefs.followedTopics.filter((f) => f.toLowerCase() !== t.toLowerCase());
@@ -24,7 +28,6 @@ export async function toggleFollow(prefs: Preferences, topic: string): Promise<P
     if (prefs.followedTopics.length >= MAX_FOLLOWED) return prefs;
     next = [...prefs.followedTopics, t];
   }
-  const updated: Preferences = { ...prefs, followedTopics: next };
-  const res = await send({ type: 'settings/setPrefs', prefs: updated });
-  return res.ok ? updated : prefs;
+  const res = await send({ type: 'settings/patchPrefs', patch: { followedTopics: next } });
+  return res.ok ? res.value : prefs;
 }

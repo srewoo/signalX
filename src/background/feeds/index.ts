@@ -10,7 +10,7 @@ import { log } from '../logger';
 import { getProvider } from '../storage/settings';
 import { CUSTOM_FEED_ID_PREFIX } from '../storage/customFeeds';
 import { listCustomFeeds } from './custom';
-import { pinClusters } from './cluster';
+import { pinClusters, rankClusters } from './cluster';
 import { clusterSmart } from './embedCache';
 import { recordFetchOutcomes } from './health';
 import { fetchFeed } from './rss';
@@ -122,8 +122,11 @@ export async function getFeed(
   // In `top`, pin clusters that include a user-added feed's article to the head
   // of the list so custom sources surface first (still newest-first among
   // themselves). Other categories carry no custom articles, so this is a no-op.
+  // Rank by importance (outlet coverage × recency) before pinning, so pinned
+  // custom-feed clusters and the rest are each importance-ordered.
+  const ranked = rankClusters(clusters);
   const ordered =
-    category === 'top' ? pinClusters(clusters, hasCustomArticle) : clusters;
+    category === 'top' ? pinClusters(ranked, hasCustomArticle) : ranked;
   const fetchedAt = new Date().toISOString();
   await writeFeedCache(scope, ordered, fetchedAt);
   return ok({ clusters: ordered, fetchedAt, fromCache: false });

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { outletCount } from './feeds/cluster';
 import { search } from './feeds/index';
 import { log } from './logger';
 import { local, readRaw, withSerializedWrite, writeRaw } from './storage/area';
@@ -16,6 +17,7 @@ export const DIGEST_ALARM = 'signalx-digest';
 const PERIOD_MINUTES = 360; // 6h
 const SEEN_KEY = '__signalx_digest_seen_v1';
 const SEEN_MAX = 500;
+export const DIGEST_MIN_OUTLETS = 2;
 const PANEL_PATH = 'src/panel/panel.html';
 
 const seenSchema = z.array(z.string());
@@ -59,7 +61,13 @@ export async function runDigest(): Promise<void> {
   for (const topic of prefs.followedTopics) {
     const res = await search(topic, prefs.country);
     if (!res.ok) continue;
-    const unseen = res.value.clusters.map((c) => c.id).filter((id) => !seen.has(id));
+    // Only multi-outlet stories count: a single-source item is too often noise
+    // to justify a notification. Single-source clusters stay unseen, so they
+    // still notify later if more outlets pick the story up (cluster id changes).
+    const unseen = res.value.clusters
+      .filter((c) => outletCount(c) >= DIGEST_MIN_OUTLETS)
+      .map((c) => c.id)
+      .filter((id) => !seen.has(id));
     if (unseen.length > 0) {
       topicsWithNews += 1;
       fresh.push(...unseen);

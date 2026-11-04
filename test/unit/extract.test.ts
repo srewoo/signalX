@@ -59,3 +59,9 @@ describe('assembleExcerpt', () => {
     expect(assembleExcerpt(['Click here', 'Advertisement'], 1000)).toBe('');
   });
 });
+
+describe('isBoilerplate — newsletter footer chrome', () => {
+  it('should flag inbox-delivery promos that Readability can pick up as content', () => {
+    expect(isBoilerplate('Get this delivered to your inbox, and more info about our products and services.')).toBe(true);
+  });
+});

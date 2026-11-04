@@ -6,10 +6,23 @@
 
 import { el } from '../lib/dom';
 import type { Summary } from '../../shared/contracts';
+import { PROFILE_SECTIONS } from '../lib/catalog';
 
 export function renderSummarySections(summary: Summary): HTMLElement {
-  if (summary.type === 'keyfacts') return keyFactsBlock(summary);
-  return narrativeBlocks(summary);
+  const body = summary.type === 'keyfacts' ? keyFactsBlock(summary) : narrativeBlocks(summary);
+  const badge = importanceBadge(summary);
+  return badge ? el('div', {}, [badge, body]) : body;
+}
+
+/** "Importance 8/10 — reason" line; omitted when the model returned no score. */
+function importanceBadge(summary: Summary): HTMLElement | null {
+  const { importance, importanceReason } = summary.sections;
+  if (importance === undefined) return null;
+  const score = `Importance ${importance}/10`;
+  return el('div', { class: 'sum-block hint', 'aria-label': score }, [
+    el('strong', {}, [score]),
+    importanceReason ? ` — ${importanceReason}` : '',
+  ]);
 }
 
 function keyFactsBlock(summary: Summary): HTMLElement {
@@ -25,12 +38,13 @@ function keyFactsBlock(summary: Summary): HTMLElement {
 
 function narrativeBlocks(summary: Summary): HTMLElement {
   const { whatHappened, keyEvents, importantQuotes, whatHappensNext } = summary.sections;
+  const labels = PROFILE_SECTIONS[summary.profile ?? 'general'];
   const blocks: HTMLElement[] = [];
 
-  if (whatHappened) blocks.push(textBlock('What happened', whatHappened));
+  if (whatHappened) blocks.push(textBlock(labels.what, whatHappened));
   if (keyEvents.length > 0) {
     blocks.push(el('div', { class: 'sum-block' }, [
-      el('h4', {}, ['Key events']),
+      el('h4', {}, [labels.events]),
       el('ul', {}, keyEvents.map((e) => el('li', {}, [e]))),
     ]));
   }
@@ -40,7 +54,7 @@ function narrativeBlocks(summary: Summary): HTMLElement {
       ...importantQuotes.map((q) => el('p', { class: 'quote' }, [q])),
     ]));
   }
-  if (whatHappensNext) blocks.push(textBlock('What happens next', whatHappensNext));
+  if (whatHappensNext) blocks.push(textBlock(labels.next, whatHappensNext));
 
   return el('div', {}, blocks);
 }

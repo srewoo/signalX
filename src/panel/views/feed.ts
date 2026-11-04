@@ -82,10 +82,7 @@ function openCountrySheet(ctx: AppContext, content: HTMLElement): void {
 
 async function selectCountry(ctx: AppContext, code: CountryCode, content: HTMLElement, handle: { close: () => void }): Promise<void> {
   ctx.country = code;
-  const prefsRes = await send({ type: 'settings/getPrefs' });
-  if (prefsRes.ok) {
-    await send({ type: 'settings/setPrefs', prefs: { ...prefsRes.value, country: code } });
-  }
+  await send({ type: 'settings/patchPrefs', patch: { country: code } });
   handle.close();
   void load(content, ctx);
 }

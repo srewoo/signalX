@@ -134,6 +134,39 @@ export function pinClusters(
   return [...pinned, ...rest];
 }
 
+/**
+ * Distinct outlets covering a cluster. Keyed on sourceName, not sourceId:
+ * Google News items share one sourceId but carry the real publisher name.
+ */
+export function outletCount(cluster: StoryCluster): number {
+  return new Set(cluster.articles.map((a) => a.sourceName.trim().toLowerCase())).size;
+}
+
+const GRAVITY = 1.5;
+const AGE_OFFSET_H = 2;
+
+/**
+ * Importance order: outlet coverage decayed by age (HN-style gravity), so a
+ * story 10 outlets picked up 3h ago beats a single-source item from 1 min ago,
+ * while day-old stories still sink. Stable sort: ties keep incoming
+ * (newest-first) order. Undateable clusters are treated as maximally old.
+ */
+export function rankClusters(
+  clusters: readonly StoryCluster[],
+  now: number = Date.now(),
+): readonly StoryCluster[] {
+  const score = (c: StoryCluster): number => {
+    const ts = Date.parse(c.newestAt);
+    if (Number.isNaN(ts)) return 0;
+    const ageH = Math.max(0, now - ts) / 3_600_000;
+    return outletCount(c) / Math.pow(ageH + AGE_OFFSET_H, GRAVITY);
+  };
+  return clusters
+    .map((c) => ({ c, s: score(c) }))
+    .sort((x, y) => y.s - x.s)
+    .map((x) => x.c);
+}
+
 /** Assemble grouped members into StoryClusters (newest member leads, newest cluster first). */
 export function groupsToClusters(groups: readonly (readonly TimedArticle[])[]): readonly StoryCluster[] {
   return groups
