@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import {
-  articleBlock,
-  buildSummaryPrompt,
+  articlePrompt,
   DEFAULT_LIMITS,
   limitsFor,
   NANO_LIMITS,
   type PromptLimits,
-} from '../../src/background/llm/prompts';
+} from '../../src/background/llm/articles';
+import { buildSummaryPrompt } from '../../src/background/llm/prompts';
+import type { ArticleBodies } from '../../src/background/llm/articles';
 import type { Article, StoryCluster } from '../../src/shared/contracts';
 
 function article(id: string, snippet?: string): Article {
@@ -42,7 +43,9 @@ describe('limitsFor', () => {
   });
 });
 
-describe('articleBlock', () => {
+const articleBlock = (c: StoryCluster, b?: ArticleBodies, l?: PromptLimits): string => articlePrompt(c, b, l).block;
+
+describe('articlePrompt', () => {
   it('keeps all articles and full excerpts under the default (unbounded) limits', () => {
     const c = cluster(12, 'a snippet');
     const block = articleBlock(c, bodies(c.articles.map((a) => a.id), 4_000));
@@ -93,6 +96,26 @@ describe('articleBlock', () => {
   });
 });
 
+describe('articlePrompt sources', () => {
+  it('lists one article per outlet first, so a cut keeps the widest range', () => {
+    const base = cluster(6);
+    const articles = base.articles.map((a, i) => ({ ...a, sourceName: i < 4 ? 'Same Wire' : `Other ${i}` }));
+    const { sources } = articlePrompt({ ...base, articles }, undefined, { ...NANO_LIMITS, maxArticles: 3 });
+    expect(sources.map((s) => s.sourceName)).toEqual(['Same Wire', 'Other 4', 'Other 5']);
+  });
+
+  it('numbers sources exactly as the block does, also after articles are dropped', () => {
+    const { block, sources } = articlePrompt(cluster(5), undefined, { ...NANO_LIMITS, maxBlockChars: 80 });
+    expect(block.split('\n')).toHaveLength(sources.length);
+    sources.forEach((s, i) => expect(block.split('\n')[i]).toContain(`[${i + 1}] (${s.sourceName}) ${s.title}`));
+  });
+
+  it('gives a lone article most of the budget', () => {
+    const block = articleBlock(cluster(1), bodies(['a0'], 5_000), NANO_LIMITS);
+    expect(block.length).toBeGreaterThan(NANO_LIMITS.maxBlockChars * 0.75);
+  });
+});
+
 describe('buildSummaryPrompt with limits', () => {
   it('produces a materially smaller prompt for Nano than for a cloud provider', () => {
     const c = cluster(10, 'a reasonably long snippet '.repeat(10));
@@ -100,6 +123,8 @@ describe('buildSummaryPrompt with limits', () => {
     const cloud = buildSummaryPrompt(c, 'detailed', { bodies: b, limits: limitsFor('openai') });
     const nano = buildSummaryPrompt(c, 'detailed', { bodies: b, limits: limitsFor('nano') });
     expect(nano.user.length).toBeLessThan(cloud.user.length / 4);
-    expect(nano.system).toBe(cloud.system); // instructions are unchanged
+    // Same instructions, except how many articles there are to cite.
+    const anyCount = (s: string): string => s.replace(/\(1 to \d+\)/, '');
+    expect(anyCount(nano.system)).toBe(anyCount(cloud.system));
   });
 });

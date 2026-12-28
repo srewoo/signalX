@@ -37,7 +37,7 @@ describe('leanLabel', () => {
   });
 });
 
-import { blindspot, ownershipOf } from '../../src/shared/lean';
+import { blindspot, outletId, ownershipOf } from '../../src/shared/lean';
 
 describe('blindspot', () => {
   it('should flag a right-side gap when enough rated sources all lean left/center', () => {
@@ -69,5 +69,26 @@ describe('ownershipOf', () => {
     expect(ownershipOf('npr')).toBe('nonprofit');
     expect(ownershipOf('aljazeera')).toBe('state-owned');
     expect(ownershipOf('wsj')).toBe('private');
+  });
+});
+
+describe('blindspot with a roster', () => {
+  const leftOnly = ['nyt', 'ndtv', 'guardian'];
+
+  it('should stay quiet when the feed carries no outlet on the missing side', () => {
+    expect(blindspot(leftOnly, leftOnly)).toBeNull();
+  });
+
+  it('should warn when the feed carries one that is not on the story', () => {
+    expect(blindspot(leftOnly, [...leftOnly, 'wsj'])).toMatch(/right-leaning outlet was found/);
+  });
+});
+
+describe('outletId', () => {
+  it('should recognise publishers in search results, which all share one source id', () => {
+    const lean = (sourceName: string) => leanOf(outletId({ sourceId: 'gnews', sourceName }));
+    expect(lean('The Guardian')).toBe('left');
+    expect(lean('The Wall Street Journal')).toBe('center-right');
+    expect(lean('Some Village Gazette')).toBe('unrated');
   });
 });

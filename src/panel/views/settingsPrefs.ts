@@ -2,97 +2,102 @@
 
 import { el } from '../lib/dom';
 import { COUNTRIES, PROFILE_OPTIONS, SUMMARY_LENGTHS } from '../lib/catalog';
+import { segmented } from '../components/controls';
 import { applyTheme } from '../lib/theme';
 import { send } from '../lib/messaging';
 import type { AppContext } from '../router';
 import type { CountryCode, Preferences, ProfileId, SummaryType } from '../../shared/contracts';
 
-export function countryField(prefs: Preferences, ctx: AppContext): HTMLElement {
-  const options = COUNTRIES.map((c) => el('option', { value: c.code }, [c.name]));
-  const select = el('select', { class: 'select', 'aria-label': 'Default country' }, options);
-  select.value = prefs.country;
+interface SelectSpec {
+  readonly label: string;
+  readonly options: readonly { readonly value: string; readonly label: string }[];
+  readonly value: string;
+  readonly patch: (value: string) => Partial<Preferences>;
+  readonly hint?: string;
+}
+
+function selectField(spec: SelectSpec): HTMLElement {
+  const select = el('select', { class: 'select', 'aria-label': spec.label },
+    spec.options.map((o) => el('option', { value: o.value }, [o.label])));
+  select.value = spec.value;
   select.addEventListener('change', () => {
-    ctx.country = select.value as CountryCode;
-    void send({ type: 'settings/patchPrefs', patch: { country: ctx.country } });
+    void send({ type: 'settings/patchPrefs', patch: spec.patch(select.value) });
   });
-  return el('div', { class: 'field' }, [el('label', {}, ['Default country']), select]);
+  return el('div', { class: 'field' }, [
+    el('label', {}, [spec.label]),
+    select,
+    spec.hint ? el('div', { class: 'hint' }, [spec.hint]) : null,
+  ]);
+}
+
+export function countryField(prefs: Preferences, ctx: AppContext): HTMLElement {
+  return selectField({
+    label: 'Country',
+    options: COUNTRIES.map((c) => ({ value: c.code, label: c.name })),
+    value: prefs.country,
+    patch: (value) => {
+      ctx.country = value as CountryCode;
+      return { country: ctx.country };
+    },
+  });
 }
 
 export function lengthField(prefs: Preferences): HTMLElement {
-  const options = SUMMARY_LENGTHS.map((s) => el('option', { value: s.type }, [s.label]));
-  const select = el('select', { class: 'select', 'aria-label': 'Default summary length' }, options);
-  select.value = prefs.defaultSummaryType;
-  select.addEventListener('change', () => {
-    void send({ type: 'settings/patchPrefs', patch: { defaultSummaryType: select.value as SummaryType } });
+  return selectField({
+    label: 'Default summary length',
+    options: SUMMARY_LENGTHS.map((s) => ({ value: s.type, label: s.label })),
+    value: prefs.defaultSummaryType,
+    patch: (value) => ({ defaultSummaryType: value as SummaryType }),
   });
-  return el('div', { class: 'field' }, [el('label', {}, ['Default summary length']), select]);
 }
 
 export function profileField(prefs: Preferences): HTMLElement {
-  const options = PROFILE_OPTIONS.map((p) => el('option', { value: p.id }, [p.label]));
-  const select = el('select', { class: 'select', 'aria-label': 'Summary profile' }, options);
-  select.value = prefs.summaryProfile;
-  select.addEventListener('change', () => {
-    const summaryProfile = select.value as ProfileId | 'auto';
-    void send({ type: 'settings/patchPrefs', patch: { summaryProfile } });
+  return selectField({
+    label: 'Summary profile',
+    options: PROFILE_OPTIONS.map((p) => ({ value: p.id, label: p.label })),
+    value: prefs.summaryProfile,
+    patch: (value) => ({ summaryProfile: value as ProfileId | 'auto' }),
+    hint: 'Shapes what each summary focuses on and how importance is scored. Auto picks tech, finance, engineering or general per story.',
   });
-  return el('div', { class: 'field' }, [
-    el('label', {}, ['Summary profile']),
-    select,
-    el('div', { class: 'hint', style: 'margin-top:6px;' }, ['Shapes what each summary focuses on and how importance is scored. Auto picks tech, finance, engineering or general per story.']),
-  ]);
 }
 
 /** Output language for AI summaries/overviews; 'auto' = English. */
-const LANGUAGES: readonly { id: string; label: string }[] = [
-  { id: 'auto', label: 'English (default)' },
-  { id: 'Hindi', label: 'Hindi' },
-  { id: 'Tamil', label: 'Tamil' },
-  { id: 'Bengali', label: 'Bengali' },
-  { id: 'Arabic', label: 'Arabic' },
-  { id: 'German', label: 'German' },
-  { id: 'French', label: 'French' },
-  { id: 'Spanish', label: 'Spanish' },
-  { id: 'Portuguese', label: 'Portuguese' },
-  { id: 'Japanese', label: 'Japanese' },
-  { id: 'Simplified Chinese', label: 'Chinese (Simplified)' },
+const LANGUAGES: readonly { value: string; label: string }[] = [
+  { value: 'auto', label: 'English (default)' },
+  { value: 'Hindi', label: 'Hindi' },
+  { value: 'Tamil', label: 'Tamil' },
+  { value: 'Bengali', label: 'Bengali' },
+  { value: 'Arabic', label: 'Arabic' },
+  { value: 'German', label: 'German' },
+  { value: 'French', label: 'French' },
+  { value: 'Spanish', label: 'Spanish' },
+  { value: 'Portuguese', label: 'Portuguese' },
+  { value: 'Japanese', label: 'Japanese' },
+  { value: 'Simplified Chinese', label: 'Chinese (Simplified)' },
 ];
 
 export function languageField(prefs: Preferences): HTMLElement {
-  const options = LANGUAGES.map((l) => el('option', { value: l.id }, [l.label]));
-  const select = el('select', { class: 'select', 'aria-label': 'AI output language' }, options);
-  select.value = LANGUAGES.some((l) => l.id === prefs.summaryLanguage) ? prefs.summaryLanguage : 'auto';
-  select.addEventListener('change', () => {
-    void send({ type: 'settings/patchPrefs', patch: { summaryLanguage: select.value } });
+  return selectField({
+    label: 'AI output language',
+    options: LANGUAGES,
+    value: LANGUAGES.some((l) => l.value === prefs.summaryLanguage) ? prefs.summaryLanguage : 'auto',
+    patch: (value) => ({ summaryLanguage: value }),
+    hint: 'Summaries and overviews are written in this language. Headlines stay as published.',
   });
-  return el('div', { class: 'field' }, [
-    el('label', {}, ['AI output language']),
-    select,
-    el('div', { class: 'hint', style: 'margin-top:6px;' }, ['Summaries and overviews are written in this language. Headlines stay as published.']),
-  ]);
 }
 
-const THEME_ORDER: readonly Preferences['theme'][] = ['auto', 'light', 'dark'];
-const THEME_LABEL: Record<Preferences['theme'], string> = { auto: 'Auto (system)', light: 'Light', dark: 'Dark' };
+const THEMES: readonly { value: Preferences['theme']; label: string }[] = [
+  { value: 'auto', label: 'Match system' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
 
-export function themeRow(prefs: Preferences): HTMLElement {
-  const label = el('span', { class: 'hint', style: 'margin:0;' }, [THEME_LABEL[prefs.theme]]);
-  const toggle = el('button', {
-    class: prefs.theme === 'dark' ? 'toggle' : 'toggle off',
-    'aria-label': `Dark mode: ${THEME_LABEL[prefs.theme]}`,
-    onClick: () => {
-      const idx = THEME_ORDER.indexOf(prefs.theme);
-      const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length] ?? 'auto';
-      prefs = { ...prefs, theme: next };
-      applyTheme(next);
-      label.textContent = THEME_LABEL[next];
-      toggle.className = next === 'dark' ? 'toggle' : 'toggle off';
-      toggle.setAttribute('aria-label', `Dark mode: ${THEME_LABEL[next]}`);
-      void send({ type: 'settings/patchPrefs', patch: { theme: next } });
-    },
-  });
-  return el('div', { class: 'pref-row' }, [
-    'Dark mode',
-    el('div', { style: 'display:flex; align-items:center; gap:8px;' }, [label, toggle]),
+export function themeField(prefs: Preferences): HTMLElement {
+  return el('div', { class: 'field' }, [
+    el('label', {}, ['Theme']),
+    segmented('Theme', THEMES, prefs.theme, (theme) => {
+      applyTheme(theme);
+      void send({ type: 'settings/patchPrefs', patch: { theme } });
+    }),
   ]);
 }

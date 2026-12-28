@@ -8,11 +8,13 @@ import type {
   SummarySections,
   SummaryType,
 } from '../../shared/contracts';
+import { cleanCitations, stripCitations } from '../../shared/citations';
 import { appError, err, ok } from '../result';
 import { stableHash } from '../hash';
 import { reserveBudget } from './budget';
 import { fetchClusterBodies } from '../extract/index';
 import { getPrefs } from '../storage/settings';
+import { feedbackStats } from '../storage/feedback';
 import { recordUsage } from '../storage/usage';
 import { streamWithRetry } from './client';
 import { bestCostUsd, costFromTokens, estTokens } from './cost';
@@ -22,7 +24,9 @@ import {
   progressiveWhatHappened,
   stripJsonScaffolding,
 } from './parse';
-import { buildComparePrompt, buildOverviewPrompt, buildSummaryPrompt, limitsFor } from './prompts';
+import { buildComparePrompt, buildOverviewPrompt, buildSummaryPrompt } from './prompts';
+import { limitsFor } from './articles';
+import { comparisonCache } from './sessionCache';
 import { readOverviewCache, writeOverviewCache } from './overviewCache';
 import { resolveProfile } from './profiles';
 import { readSummaryCache, writeSummaryCache } from './summaryCache';
@@ -35,7 +39,22 @@ const SUMMARY_MAX_TOKENS: Record<SummaryType, number> = {
   keyfacts: 1000,
 };
 const COMPARE_MAX_TOKENS = 1400;
-const OVERVIEW_MAX_TOKENS = 300;
+const OVERVIEW_MAX_TOKENS: Record<OverviewMode, number> = { landscape: 300, latest: 300, briefing: 600 };
+
+/** Drop citations that point at no article; the importance note never carries any. */
+function withCleanCitations(s: SummarySections, count: number): SummarySections {
+  // One article: the prompt asks for no citations, so any number is noise.
+  const clean = (t: string): string => (count > 1 ? cleanCitations(t, count) : stripCitations(t));
+  return {
+    ...s,
+    whatHappened: clean(s.whatHappened),
+    keyEvents: s.keyEvents.map(clean),
+    importantQuotes: s.importantQuotes.map(clean),
+    whatHappensNext: clean(s.whatHappensNext),
+    ...(s.keyFacts ? { keyFacts: s.keyFacts.map(clean) } : {}),
+    ...(s.importanceReason ? { importanceReason: stripCitations(s.importanceReason) } : {}),
+  };
+}
 
 /** Callback for live "whatHappened" progress during summary streaming. */
 export type WhatHappenedListener = (text: string) => void;
@@ -50,12 +69,13 @@ export async function generateSummary(
   settings: ProviderSettings,
   onWhatHappened: WhatHappenedListener,
   signal?: AbortSignal,
+  fresh = false,
 ): Promise<Result<Summary>> {
   // Prefs (and thus the output language) must be resolved BEFORE the cache read:
   // language is part of the cache key, so a summary generated in English must
   // not satisfy a later request for the same cluster in Hindi.
   const prefs = await getPrefs();
-  const cached = await readSummaryCache(
+  const cached = fresh ? null : await readSummaryCache(
     cluster.id, type, settings.provider, settings.model, prefs.summaryLanguage, prefs.summaryProfile,
   );
   if (cached) {
@@ -65,10 +85,11 @@ export async function generateSummary(
 
   // Deep summaries: full-article excerpts when the optional permission is
   // granted; an empty map degrades to the snippet-only prompt.
-  const bodies = await fetchClusterBodies(cluster);
+  const [bodies, ratings] = await Promise.all([fetchClusterBodies(cluster), feedbackStats()]);
   const profile = resolveProfile(cluster, prefs.summaryProfile);
-  const { system, user } = buildSummaryPrompt(cluster, type, {
+  const { system, user, sources } = buildSummaryPrompt(cluster, type, {
     bodies,
+    adjustments: ratings.adjustments,
     profile,
     language: prefs.summaryLanguage,
     limits: limitsFor(settings.provider),
@@ -111,7 +132,7 @@ export async function generateSummary(
     // is a guard-rail only and never reaches the user.
     if (signal?.aborted) return err(appError('INTERNAL', 'Cancelled.'));
 
-    const sections: SummarySections = parseSummarySections(res.value.text);
+    const sections: SummarySections = withCleanCitations(parseSummarySections(res.value.text), sources.length);
     if (sections.whatHappened && sections.whatHappened !== lastEmitted) {
       onWhatHappened(sections.whatHappened);
     }
@@ -120,6 +141,7 @@ export async function generateSummary(
       type,
       sections,
       profile: profile.id,
+      sources,
       model: settings.model,
       latencyMs: Date.now() - started,
       estCostUsd: bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
@@ -156,10 +178,10 @@ export async function generateOverview(
 ): Promise<Result<OverviewResult>> {
   // Language is part of the cache key (see summary path) — resolve prefs first.
   const prefs = await getPrefs();
-  // 'latest' is about a specific batch of new clusters, so the batch is part of
+  // These modes are about a specific batch of clusters, so the batch is part of
   // the key: a fresh batch within the 1h TTL must not get the previous brief.
-  const cacheQuery = mode === 'latest'
-    ? `${query}::latest::${stableHash(clusters.map((c) => c.id).sort().join(','))}`
+  const cacheQuery = mode !== 'landscape'
+    ? `${query}::${mode}::${stableHash(clusters.map((c) => c.id).sort().join(','))}`
     : query;
   const limits = limitsFor(settings.provider);
   const clustersUsed = Math.min(clusters.length, limits.maxClusters);
@@ -173,12 +195,12 @@ export async function generateOverview(
     limits,
     mode,
   });
-  const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), OVERVIEW_MAX_TOKENS);
+  const estUsd = costFromTokens(settings.provider, settings.model, estTokens(system + user), OVERVIEW_MAX_TOKENS[mode]);
   const reservation = await reserveBudget(estUsd);
   if (!reservation.ok) return err(reservation.error);
 
   try {
-    const res = await streamWithRetry(settings, system, user, OVERVIEW_MAX_TOKENS, () => {
+    const res = await streamWithRetry(settings, system, user, OVERVIEW_MAX_TOKENS[mode], () => {
       /* overview is not streamed to the UI */
     });
     if (!res.ok) return err(res.error);
@@ -201,8 +223,13 @@ export async function generateComparison(
   cluster: StoryCluster,
   settings: ProviderSettings,
 ): Promise<Result<SourceComparison>> {
-  const [bodies, prefs] = await Promise.all([fetchClusterBodies(cluster), getPrefs()]);
-  const { system, user } = buildComparePrompt(cluster, {
+  const prefs = await getPrefs();
+  const cacheKey = { clusterId: cluster.id, provider: settings.provider, model: settings.model, language: prefs.summaryLanguage };
+  const cached = await comparisonCache.read(cacheKey);
+  if (cached) return ok(cached);
+
+  const bodies = await fetchClusterBodies(cluster);
+  const { system, user, sources } = buildComparePrompt(cluster, {
     bodies,
     language: prefs.summaryLanguage,
     limits: limitsFor(settings.provider),
@@ -219,7 +246,16 @@ export async function generateComparison(
     await recordUsage(
       bestCostUsd(settings.provider, settings.model, system + user, res.value.text, res.value.usage),
     );
-    return ok(parseComparison(res.value.text, cluster.id));
+    const parsed = parseComparison(res.value.text, cluster.id);
+    const comparison: SourceComparison = {
+      ...parsed,
+      commonFacts: parsed.commonFacts.map((f) => cleanCitations(f, sources.length)),
+      perspectives: parsed.perspectives.map((p) => ({ ...p, perspective: stripCitations(p.perspective) })),
+      coverageDifferences: cleanCitations(parsed.coverageDifferences, sources.length),
+      sources,
+    };
+    await comparisonCache.write(cacheKey, comparison);
+    return ok(comparison);
   } finally {
     reservation.value.release();
   }

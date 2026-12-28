@@ -10,7 +10,7 @@ import { listModels } from './llm/models';
 import { nanoAvailability } from './llm/providers/nano';
 import { getClusterById, resolveCluster } from './feeds/cache';
 import type { StoryCluster } from '../shared/contracts';
-import { getPrefs, getProvider, getProviderPublic, patchPrefs, setProvider } from './storage/settings';
+import { getPrefs, getProvider, getProviderPublic, patchPrefs, removeProvider, setProvider } from './storage/settings';
 import {
   createFolder,
   listFolders,
@@ -19,11 +19,16 @@ import {
   removeFolder,
   saveItem,
 } from './storage/bookmarks';
-import { appendFeedback } from './storage/feedback';
+import { clearFeedback, feedbackStats, saveFeedback } from './storage/feedback';
+import { exportLibrary, importLibrary } from './storage/library';
+import { listRead, markRead } from './storage/reading';
 import { getMonthlyUsage } from './storage/usage';
 import { addCustomFeed, listCustomFeeds, removeCustomFeed } from './feeds/custom';
 import { getSourceHealth } from './feeds/health';
+import { sourcesFor } from './feeds/sources';
+import { getBriefing, syncBriefingAlarm, takeBriefingPending } from './briefing';
 import { syncDigestAlarm } from './digest';
+import { readPage } from './page';
 import { openSources } from './tabs';
 import { appError } from './result';
 
@@ -111,6 +116,9 @@ export async function route(req: Request): Promise<Result<unknown>> {
     case 'settings/setProvider':
       await setProvider(req.settings);
       return ok(undefined);
+    case 'settings/removeProvider':
+      await removeProvider();
+      return ok(undefined);
     case 'settings/testKey':
       return handleTestKey(req);
     case 'settings/listModels': {
@@ -129,8 +137,9 @@ export async function route(req: Request): Promise<Result<unknown>> {
       return ok(await getPrefs());
     case 'settings/patchPrefs': {
       const next = await patchPrefs(req.patch);
-      // Digest alarm follows the digestEnabled/followedTopics prefs.
-      void syncDigestAlarm();
+      // Re-arming restarts the countdown, so only do it for prefs the alarms use.
+      if ('digestEnabled' in req.patch || 'followedTopics' in req.patch) void syncDigestAlarm();
+      if ('briefingEnabled' in req.patch || 'briefingHour' in req.patch) void syncBriefingAlarm();
       return ok(next);
     }
     case 'bookmarks/listFolders':
@@ -151,8 +160,17 @@ export async function route(req: Request): Promise<Result<unknown>> {
     case 'search/overview':
       return handleOverview(req);
     case 'feedback/submit':
-      await appendFeedback(req.clusterId, req.target, req.verdict, req.summaryType);
+      await saveFeedback(req);
       return ok(undefined);
+    case 'feedback/stats':
+      return ok(await feedbackStats());
+    case 'feedback/clear':
+      await clearFeedback();
+      return ok(undefined);
+    case 'bookmarks/export':
+      return ok(await exportLibrary());
+    case 'bookmarks/import':
+      return ok(await importLibrary(req.library));
     case 'tabs/openSources':
       return openSources(req.urls);
     case 'usage/get':
@@ -166,6 +184,19 @@ export async function route(req: Request): Promise<Result<unknown>> {
       return ok(undefined);
     case 'sources/health':
       return ok(await getSourceHealth());
+    case 'sources/roster':
+      return ok(sourcesFor(req.country).map(({ sourceId, sourceName }) => ({ sourceId, sourceName })));
+    case 'page/read':
+      return readPage();
+    case 'reading/list':
+      return ok({ articleIds: await listRead() });
+    case 'reading/mark':
+      await markRead(req.articleIds);
+      return ok(undefined);
+    case 'briefing/get':
+      return getBriefing(req.country);
+    case 'briefing/takePending':
+      return ok({ pending: await takeBriefingPending() });
     case 'nano/status':
       return ok({ availability: await nanoAvailability() });
     default:

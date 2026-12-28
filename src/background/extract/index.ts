@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { StoryCluster } from '../../shared/contracts';
+import { isGoogleNewsRedirect } from '../feeds/canonical';
 import { log } from '../logger';
 import { readRaw, session, withSerializedWrite, writeRaw } from '../storage/area';
 
@@ -17,6 +18,8 @@ const OFFSCREEN_TARGET = 'signalx-offscreen';
 const FETCH_TIMEOUT_MS = 8_000;
 const MAX_HTML_BYTES = 1_500_000;
 const PER_ARTICLE_CHARS = 2_200;
+/** A page the reader asked about is the only input, so it gets far more room. */
+const PAGE_CHARS = 12_000;
 const MAX_ARTICLES_PER_CLUSTER = 4;
 const CACHE_KEY = '__signalx_extracts_v1';
 const CACHE_MAX_ENTRIES = 60;
@@ -54,14 +57,14 @@ async function ensureOffscreen(): Promise<boolean> {
 
 const extractResponseSchema = z.object({ ok: z.boolean(), text: z.string() });
 
-async function extractViaOffscreen(html: string): Promise<string> {
+async function extractViaOffscreen(html: string, maxChars: number): Promise<string> {
   if (!(await ensureOffscreen())) return '';
   try {
     const raw: unknown = await chrome.runtime.sendMessage({
       target: OFFSCREEN_TARGET,
       type: 'extract',
       html,
-      maxChars: PER_ARTICLE_CHARS,
+      maxChars,
     });
     const parsed = extractResponseSchema.safeParse(raw);
     return parsed.success && parsed.data.ok ? parsed.data.text : '';
@@ -90,7 +93,7 @@ async function fetchHtml(url: string): Promise<string> {
 
 // ── Session cache: one bounded map, keyed by article id ──
 
-const cacheSchema = z.record(z.object({ text: z.string() }));
+const cacheSchema = z.record(z.string(), z.object({ text: z.string() }));
 
 async function readCache(): Promise<Record<string, { text: string }>> {
   const raw = await readRaw(session(), CACHE_KEY);
@@ -119,31 +122,48 @@ async function articleText(articleId: string, url: string): Promise<string> {
   const cached = (await readCache())[articleId];
   if (cached !== undefined) return cached.text;
   const html = await fetchHtml(url);
-  const text = html ? await extractViaOffscreen(html) : '';
+  const text = html ? await extractViaOffscreen(html, PER_ARTICLE_CHARS) : '';
   // Cache failures too ('' entries) so a dead URL isn't re-fetched per regenerate.
   await writeCacheEntry(articleId, text);
   return text;
 }
 
+/** Extract a page's text and keep it for the summary that follows. */
+export async function storePageText(articleId: string, html: string): Promise<string> {
+  const text = await extractViaOffscreen(html, PAGE_CHARS);
+  if (text) await writeCacheEntry(articleId, text);
+  return text;
+}
+
 /**
- * Body excerpts for a cluster, keyed by article id. Empty map when the deep
- * fetch permission is missing — callers fall back to snippets. Picks the
- * newest article per distinct source, up to MAX_ARTICLES_PER_CLUSTER.
+ * One article per outlet, newest first. Google News links are redirect pages
+ * with no article text, so outlets reached directly go first.
  */
-export async function fetchClusterBodies(
-  cluster: StoryCluster,
-): Promise<ReadonlyMap<string, string>> {
+function pickArticles(cluster: StoryCluster): StoryCluster['articles'] {
+  const outlets = new Set<string>();
+  return cluster.articles
+    .filter((a) => !isGoogleNewsRedirect(a.url))
+    .filter((a) => {
+      const name = a.sourceName.trim().toLowerCase();
+      if (outlets.has(name) || outlets.size >= MAX_ARTICLES_PER_CLUSTER) return false;
+      outlets.add(name);
+      return true;
+    });
+}
+
+/**
+ * Body excerpts for a cluster, keyed by article id. Without the deep fetch
+ * permission only text already on hand (a page the reader opened) is used, and
+ * callers fall back to snippets for the rest.
+ */
+export async function fetchClusterBodies(cluster: StoryCluster): Promise<ReadonlyMap<string, string>> {
+  const picks = pickArticles(cluster);
+  const canFetch = await hasDeepFetchPermission();
+  const cached = canFetch ? {} : await readCache();
+  const texts = await Promise.all(
+    picks.map(async (a) => (canFetch ? articleText(a.id, a.url) : (cached[a.id]?.text ?? ''))),
+  );
   const out = new Map<string, string>();
-  if (!(await hasDeepFetchPermission())) return out;
-
-  const seenSources = new Set<string>();
-  const picks = cluster.articles.filter((a) => {
-    if (seenSources.has(a.sourceId) || seenSources.size >= MAX_ARTICLES_PER_CLUSTER) return false;
-    seenSources.add(a.sourceId);
-    return true;
-  });
-
-  const texts = await Promise.all(picks.map((a) => articleText(a.id, a.url)));
   picks.forEach((a, i) => {
     const text = texts[i];
     if (text) out.set(a.id, text);

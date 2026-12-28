@@ -25,7 +25,7 @@ const entrySchema = z.object({
   lastOkAt: z.string().nullable(),
 });
 
-const mapSchema = z.record(entrySchema);
+const mapSchema = z.record(z.string(), entrySchema);
 
 type HealthMap = Record<string, z.infer<typeof entrySchema>>;
 

@@ -81,30 +81,30 @@ describe('resolveCluster', () => {
 });
 
 describe('indexClusters eviction (MRU)', () => {
-  // The index is bounded at MAX_INDEXED_CLUSTERS (300). These tests assert it
+  // The index is bounded at MAX_INDEXED_CLUSTERS (800). These tests assert it
   // evicts the LEAST-recently-touched entries, not the newest displayed ones.
   it('should keep the newest stories and evict the least-recently-touched', async () => {
     const { indexClusters, getClusterById } = await load();
 
-    // Fill the index past its 300 cap. A feed load delivers clusters
+    // Fill the index past its 800 cap. A feed load delivers clusters
     // newest-first; the first cluster in the array is the freshest headline.
-    const batch = Array.from({ length: 320 }, (_, i) => makeCluster(`c${i}`));
+    const batch = Array.from({ length: 820 }, (_, i) => makeCluster(`c${i}`));
     await indexClusters(batch);
 
     // The newest (front of the newest-first array) must survive.
     expect(await getClusterById('c0')).not.toBeNull();
     expect(await getClusterById('c1')).not.toBeNull();
     // The oldest (tail of the array) is the overflow and should be evicted.
-    expect(await getClusterById('c319')).toBeNull();
+    expect(await getClusterById('c819')).toBeNull();
   });
 
   it('should protect a re-touched cluster from eviction (true recency)', async () => {
     const { indexClusters, getClusterById } = await load();
 
     // 'keepme' is inserted first (oldest by insertion), filling the index to
-    // its cap alongside 299 others.
+    // its cap alongside 799 others.
     await indexClusters([makeCluster('keepme')]);
-    const fill = Array.from({ length: 299 }, (_, i) => makeCluster(`x${i}`));
+    const fill = Array.from({ length: 799 }, (_, i) => makeCluster(`x${i}`));
     await indexClusters(fill);
 
     // Re-touch 'keepme' (as a later feed load would), moving it to the
@@ -114,9 +114,9 @@ describe('indexClusters eviction (MRU)', () => {
     // One more new cluster overflows the cap by 1, evicting the current front.
     await indexClusters([makeCluster('newest')]);
 
-    // 'keepme' was re-touched after x298, so x298 is now the least-recent and
+    // 'keepme' was re-touched after x798, so x798 is now the least-recent and
     // gets evicted; 'keepme' survives.
     expect(await getClusterById('keepme')).not.toBeNull();
-    expect(await getClusterById('x298')).toBeNull();
+    expect(await getClusterById('x798')).toBeNull();
   });
 });

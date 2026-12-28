@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { clusterArticles, outletCount, pinClusters, rankClusters, tokenize } from '../../src/background/feeds/cluster';
+import { clusterArticles, pinClusters, rankClusters, tokenize } from '../../src/background/feeds/cluster';
 import type { Article, StoryCluster } from '../../src/shared/contracts';
 
 const BASE = '2026-06-03T12:00:00.000Z';
@@ -192,16 +192,15 @@ describe('clusterArticles single-linkage', () => {
     expect(clusters[0]?.articles).toHaveLength(3);
   });
 
-  it('should merge two existing groups when a later article bridges them', () => {
-    // x, y dissimilar (Jaccard 0). bridge is OLDEST so it is processed last,
-    // after x and y are already separate groups: Jaccard(bridge,x) =
-    // Jaccard(bridge,y) = 3/6 = 0.5 - it must merge both groups into one.
+  it('should not merge two unrelated stories because a roundup mentions both', () => {
+    // x and y share nothing; the roundup matches each equally. It may join one
+    // of them, but it must not pull both into a single story.
     const x = art('x', 'Apple Vision headset', 0);
     const y = art('y', 'Samsung Galaxy foldable', 1);
     const bridge = art('z', 'Apple Vision headset Samsung Galaxy foldable', 5);
     const clusters = clusterAgglomerative([x, y, bridge]);
     const sizes = clusters.map((c) => c.articles.length).sort();
-    expect(sizes).toEqual([3]);
+    expect(sizes).toEqual([1, 2]);
   });
 
   it('should keep dissimilar articles in separate clusters', () => {
@@ -257,20 +256,6 @@ describe('pinClusters', () => {
     const b = cluster('b', '2026-06-03T11:00:00.000Z');
     const out = pinClusters([a, b], () => true);
     expect(out.map((x) => x.id)).toEqual(['a', 'b']);
-  });
-});
-
-describe('outletCount', () => {
-  it('should count distinct publishers by name, ignoring case and shared sourceIds', () => {
-    const c: StoryCluster = {
-      id: 'c', headline: 'h', newestAt: BASE,
-      articles: [
-        article({ id: '1', title: 't', sourceId: 'gnews', sourceName: 'Reuters' }),
-        article({ id: '2', title: 't', sourceId: 'gnews', sourceName: 'reuters ' }),
-        article({ id: '3', title: 't', sourceId: 'gnews', sourceName: 'BBC' }),
-      ],
-    };
-    expect(outletCount(c)).toBe(2);
   });
 });
 

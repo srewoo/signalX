@@ -1,14 +1,27 @@
 import type { Article, StoryCluster } from '../../shared/contracts';
+import { outletCount } from '../../shared/coverage';
 import { stableHash } from '../hash';
+import { buildModel, isSameStory, type SimilarityModel } from './similarity';
 
 /**
- * Group articles covering the same story. Pure and deterministic so it is
- * unit-testable. Similarity = normalized-token Jaccard >= THRESHOLD, only
- * between articles within WINDOW_MS of each other.
+ * Group articles covering the same story, without AI. Pure and deterministic so
+ * it is unit-testable. similarity.ts decides whether two articles match; this
+ * file decides which groups those matches form.
  */
 
-const THRESHOLD = 0.45;
 const WINDOW_MS = 48 * 60 * 60 * 1000;
+/**
+ * Two groups only join when their articles are alike on average. One matching
+ * pair is not enough: a digest headline ("Strike on Cuba. And, chip firm
+ * charged") matches two unrelated stories and would glue them together.
+ */
+const MIN_GROUP_SIMILARITY = 0.14;
+/**
+ * Below this, two articles have nothing in common. A roundup headline ("Morning
+ * brief: A, B") matches both its stories, so a group is only joined when most of
+ * its articles relate to the newcomers, not just the roundup.
+ */
+const UNRELATED = 0.02;
 
 const STOPWORDS = new Set([
   'the', 'a', 'an', 'and', 'or', 'but', 'of', 'to', 'in', 'on', 'for', 'with',
@@ -41,20 +54,6 @@ export function tokenize(title: string): ReadonlySet<string> {
   return new Set(tokens);
 }
 
-function jaccard(a: ReadonlySet<string>, b: ReadonlySet<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  let inter = 0;
-  for (const t of a) if (b.has(t)) inter++;
-  const union = a.size + b.size - inter;
-  return union === 0 ? 0 : inter / union;
-}
-
-interface Member {
-  readonly article: Article;
-  readonly tokens: ReadonlySet<string>;
-  readonly ts: number;
-}
-
 /** Minimal member shape shared with the semantic (vector) clusterer. */
 export interface TimedArticle {
   readonly article: Article;
@@ -67,55 +66,88 @@ function clusterId(articles: readonly Article[]): string {
   return `c_${stableHash(key)}`;
 }
 
-/** Single linkage: a candidate belongs to a group if it matches ANY member. */
-function matchesGroup(group: readonly Member[], m: Member): boolean {
-  for (const member of group) {
-    if (Math.abs(member.ts - m.ts) > WINDOW_MS) continue;
-    if (jaccard(member.tokens, m.tokens) >= THRESHOLD) return true;
+interface Edge {
+  readonly i: number;
+  readonly j: number;
+  readonly similarity: number;
+}
+
+/** Every matching pair, strongest first; ties resolve by position. */
+function findEdges(members: readonly TimedArticle[], model: SimilarityModel): readonly Edge[] {
+  const edges: Edge[] = [];
+  for (let i = 0; i < members.length; i++) {
+    for (let j = i + 1; j < members.length; j++) {
+      const a = members[i];
+      const b = members[j];
+      const fa = model.features[i];
+      const fb = model.features[j];
+      if (!a || !b || !fa || !fb) continue;
+      // Members are newest first, so everything after this is older still.
+      if (a.ts - b.ts > WINDOW_MS) break;
+      const similarity = model.similarity(fa, fb);
+      if (isSameStory(similarity, model.shared(fa, fb))) edges.push({ i, j, similarity });
+    }
   }
-  return false;
+  return edges.sort((x, y) => y.similarity - x.similarity || x.i - y.i || x.j - y.j);
 }
 
 /**
- * Cluster articles by title similarity. Stable ordering: newest cluster first.
- * Single-linkage agglomerative: a candidate joins a group when it matches ANY
- * existing member (not just the first — the old head-only check fragmented
- * transitive stories: C matching B but not A never joined A's group). When a
- * candidate bridges several groups, those groups merge.
+ * The headline closest to all the others, so a story is not named after its
+ * oddest article. Ties go to the newest (members arrive newest first).
  */
-export function clusterArticles(articles: readonly Article[]): readonly StoryCluster[] {
-  const members: Member[] = articles
-    .map((article) => ({
-      article,
-      tokens: tokenize(article.title),
-      ts: Date.parse(article.publishedAt) || 0,
-    }))
-    .sort((x, y) => y.ts - x.ts);
-
-  const groups: Member[][] = [];
-  for (const m of members) {
-    const hits: number[] = [];
-    for (let gi = 0; gi < groups.length; gi++) {
-      const group = groups[gi];
-      if (group && matchesGroup(group, m)) hits.push(gi);
-    }
-    const first = hits.length > 0 ? groups[hits[0] ?? -1] : undefined;
-    if (!first) {
-      groups.push([m]);
-      continue;
-    }
-    first.push(m);
-    // The candidate bridges multiple groups — merge them all into the first.
-    for (let i = hits.length - 1; i >= 1; i--) {
-      const gi = hits[i];
-      if (gi === undefined) continue;
-      const merged = groups[gi];
-      if (merged) first.push(...merged);
-      groups.splice(gi, 1);
+function centralHeadline(group: readonly number[], members: readonly TimedArticle[], alike: (i: number, j: number) => number): string {
+  let best = -1;
+  let headline = '';
+  for (const i of [...group].sort((x, y) => x - y)) {
+    const score = group.reduce((sum, j) => (i === j ? sum : sum + alike(i, j)), 0);
+    if (score > best + 1e-9) {
+      best = score;
+      headline = members[i]?.article.title ?? '';
     }
   }
+  return headline;
+}
 
-  return groupsToClusters(groups);
+/**
+ * Cluster articles by headline and snippet. Joins the strongest matches first,
+ * then grows groups while they stay alike on average. Newest cluster first.
+ */
+export function clusterArticles(articles: readonly Article[]): readonly StoryCluster[] {
+  const members: TimedArticle[] = articles
+    .map((article) => ({ article, ts: Date.parse(article.publishedAt) || 0 }))
+    .sort((x, y) => y.ts - x.ts || (x.article.id < y.article.id ? -1 : 1));
+  const model = buildModel(members.map((m) => m.article), tokenize);
+  const alike = (i: number, j: number): number => {
+    const a = model.features[i];
+    const b = model.features[j];
+    return a && b ? model.similarity(a, b) : 0;
+  };
+
+  const groupOf = members.map((_, i): number[] => [i]);
+  for (const { i, j } of findEdges(members, model)) {
+    const a = groupOf[i];
+    const b = groupOf[j];
+    if (!a || !b || a === b) continue;
+    let total = 0;
+    let unrelated = 0;
+    for (const x of a) {
+      for (const y of b) {
+        const score = alike(x, y);
+        total += score;
+        if (score < UNRELATED) unrelated += 1;
+      }
+    }
+    const pairs = a.length * b.length;
+    if (total / pairs < MIN_GROUP_SIMILARITY || unrelated * 2 >= pairs) continue;
+    a.push(...b);
+    for (const y of b) groupOf[y] = a;
+  }
+
+  const groups = [...new Set(groupOf)];
+  return groupsToClusters(
+    groups.map((g) => g.flatMap((i) => members[i] ?? [])),
+    (_, index) => centralHeadline(groups[index] ?? [], members, alike),
+  );
 }
 
 /**
@@ -132,14 +164,6 @@ export function pinClusters(
   const rest: StoryCluster[] = [];
   for (const c of clusters) (pin(c) ? pinned : rest).push(c);
   return [...pinned, ...rest];
-}
-
-/**
- * Distinct outlets covering a cluster. Keyed on sourceName, not sourceId:
- * Google News items share one sourceId but carry the real publisher name.
- */
-export function outletCount(cluster: StoryCluster): number {
-  return new Set(cluster.articles.map((a) => a.sourceName.trim().toLowerCase())).size;
 }
 
 const GRAVITY = 1.5;
@@ -167,16 +191,22 @@ export function rankClusters(
     .map((x) => x.c);
 }
 
-/** Assemble grouped members into StoryClusters (newest member leads, newest cluster first). */
-export function groupsToClusters(groups: readonly (readonly TimedArticle[])[]): readonly StoryCluster[] {
+/**
+ * Assemble grouped members into StoryClusters, newest cluster first. The newest
+ * article names the story unless `pickHeadline` says otherwise.
+ */
+export function groupsToClusters(
+  groups: readonly (readonly TimedArticle[])[],
+  pickHeadline?: (group: readonly TimedArticle[], index: number) => string,
+): readonly StoryCluster[] {
   return groups
-    .map((group) => {
+    .map((group, index) => {
       const sorted = [...group].sort((x, y) => y.ts - x.ts);
       const arts = sorted.map((g) => g.article);
       const head = sorted[0];
       return {
         id: clusterId(arts),
-        headline: head ? head.article.title : 'Untitled',
+        headline: pickHeadline?.(group, index) || head?.article.title || 'Untitled',
         articles: arts,
         newestAt: head ? head.article.publishedAt : new Date(0).toISOString(),
       } satisfies StoryCluster;

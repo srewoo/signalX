@@ -53,7 +53,7 @@ describe('parseGrounded', () => {
         { type: 'text', text: 'last year.' },
       ],
     });
-    expect(out.text).toBe('Rates rose last year.');
+    expect(out.text).toBe('Rates rose [1] last year.');
     expect(out.sources).toEqual([{ url: 'https://c.com', title: 'C' }]);
   });
 
@@ -90,5 +90,46 @@ describe('parseGrounded', () => {
     });
     expect(out).toEqual({ text: 'OR', sources: [{ url: 'https://or.com', title: 'OR' }] });
     expect(parseGrounded('openrouter', { choices: [{ message: { content: { x: 1 } } }] }).text).toBe('');
+  });
+});
+
+describe('claim-level citations', () => {
+  const cites = (url: string, start: number, end: number) => ({ type: 'url_citation', url, title: url, start_index: start, end_index: end });
+
+  it('should put OpenAI markers after the cited text, across parts', () => {
+    const out = parseGrounded('openai', { output: [{ type: 'message', content: [
+      { type: 'output_text', text: 'Rates rose. ', annotations: [cites('https://a.com', 0, 11)] },
+      { type: 'output_text', text: 'Banks fell.', annotations: [cites('https://b.com', 0, 11), cites('https://a.com', 0, 11)] },
+    ] }] });
+    expect(out.text).toBe('Rates rose. [1] Banks fell. [1][2]');
+  });
+
+  it("should replace OpenAI's own inline links instead of doubling them", () => {
+    const link = '([a.com](https://a.com))';
+    const text = `Rates rose. ${link} Then fell.`;
+    const out = parseGrounded('openai', { output: [{ type: 'message', content: [
+      { type: 'output_text', text, annotations: [cites('https://a.com', 12, 12 + link.length)] },
+    ] }] });
+    expect(out.text).toBe('Rates rose. [1] Then fell.');
+  });
+
+  it('should read Gemini offsets as UTF-8 bytes', () => {
+    const first = 'दर बढ़ी।';
+    const out = parseGrounded('gemini', { candidates: [{
+      content: { parts: [{ text: `${first} Next.` }] },
+      groundingMetadata: {
+        groundingChunks: [{ web: { uri: 'https://g.com', title: 'g' } }],
+        groundingSupports: [{ segment: { endIndex: new TextEncoder().encode(first).length }, groundingChunkIndices: [0] }],
+      },
+    }] });
+    expect(out.text).toBe(`${first} [1] Next.`);
+  });
+
+  it('should ignore offsets outside the text and sources that were dropped', () => {
+    const out = parseGrounded('openrouter', { choices: [{ message: { content: 'Short.', annotations: [
+      { type: 'url_citation', url_citation: { url: 'https://a.com', title: 'a', start_index: 0, end_index: 99 } },
+      { type: 'url_citation', url_citation: { url: 'http://insecure.com', title: 'x', start_index: 0, end_index: 6 } },
+    ] } }] });
+    expect(out.text).toBe('Short.');
   });
 });

@@ -7,6 +7,9 @@
 import { el, setText } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { send, openNanoDownload } from '../lib/messaging';
+import { resetNanoBanner } from '../components/nanoBanner';
+import { defaultModel } from '../lib/catalog';
+import type { AppContext } from '../router';
 import type { NanoAvailability } from '../../shared/contracts';
 
 const REQUIREMENTS =
@@ -18,7 +21,7 @@ function statusLine(availability: NanoAvailability): HTMLElement {
     case 'available':
       return el('div', { class: 'key-status' }, [
         icon('check', 14),
-        el('span', {}, ['Ready — running on your device, free and private']),
+        el('span', {}, ['Ready. Runs on your device, free and private']),
       ]);
     case 'downloading':
       return el('div', { class: 'key-status pending' }, ['Model is downloading…']);
@@ -43,7 +46,7 @@ export function nanoField(
   let availability = initial;
   const status = el('div', {}, [statusLine(availability)]);
   const progress = el('div', { class: 'hint', 'aria-live': 'polite' }, []);
-  const actions = el('div', { class: 'actions-row', style: 'margin-top:8px;' }, []);
+  const actions = el('div', { class: 'actions-row' }, []);
 
   const redraw = (): void => {
     status.replaceChildren(statusLine(availability));
@@ -84,7 +87,7 @@ export function nanoField(
   return el('div', { class: 'field' }, [
     el('label', {}, ['Chrome built-in AI']),
     el('div', { class: 'hint' }, [
-      'No API key and no cost — Gemini Nano runs inside Chrome on your machine, ' +
+      'No API key and no cost. Gemini Nano runs inside Chrome on your machine, ' +
         'so article text never leaves your device. Quality is lower than the cloud ' +
         'models and long stories are trimmed to fit.',
     ]),
@@ -92,6 +95,19 @@ export function nanoField(
     progress,
     actions,
   ]);
+}
+
+/** Save the on-device model as the provider. It has no key to verify. */
+export async function enableNano(ctx: AppContext): Promise<boolean> {
+  const res = await send({
+    type: 'settings/setProvider',
+    settings: { provider: 'nano', apiKey: '', model: defaultModel('nano'), keyStorage: 'persistent' },
+  });
+  if (!res.ok) return false;
+  ctx.hasProvider = true;
+  ctx.providerId = 'nano';
+  resetNanoBanner();
+  return true;
 }
 
 /** Probe the on-device model's readiness. Never throws; 'unavailable' on error. */

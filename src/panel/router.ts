@@ -13,6 +13,7 @@ export type Route =
   | { readonly view: 'summary'; readonly cluster: StoryCluster; readonly summaryType: SummaryType }
   | { readonly view: 'compare'; readonly cluster: StoryCluster }
   | { readonly view: 'sources'; readonly cluster: StoryCluster }
+  | { readonly view: 'briefing' }
   | { readonly view: 'saved' }
   | { readonly view: 'settings' }
   | { readonly view: 'setup' };
@@ -92,10 +93,27 @@ export function initRouter(initial: Route, onRender: Renderer): void {
 export function navigate(route: Route): void {
   runCleanups();
   epoch += 1;
+  if (route.view === 'feed' || route.view === 'situation' || route.view === 'briefing') openSearch = null;
   current = route;
   renderer?.(route);
 }
 
 export function currentRoute(): Route {
   return current;
+}
+
+// The search a story was opened from, so Back returns to the results. Cleared
+// once the user reaches any other list.
+let openSearch: string | null = null;
+
+/** Called by the search view as the query changes; null when it is cleared. */
+export function rememberSearch(query: string | null): void {
+  openSearch = query;
+}
+
+/** Where Back goes from a story: its search results, else the feed. */
+export function storyOrigin(): { readonly label: string; readonly route: Route } {
+  return openSearch
+    ? { label: 'Search', route: { view: 'search', query: openSearch } }
+    : { label: 'Feed', route: { view: 'feed' } };
 }

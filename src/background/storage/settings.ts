@@ -99,6 +99,14 @@ export async function setProvider(settings: ProviderSettings): Promise<void> {
   });
 }
 
+/** Forget the provider and its key, wherever it was kept. */
+export async function removeProvider(): Promise<void> {
+  await withSerializedWrite(PROVIDER_KEY, async () => {
+    await removeKey(local(), PROVIDER_KEY);
+    await removeKey(session(), PROVIDER_KEY);
+  });
+}
+
 /** Read preferences, falling back to DEFAULT_PREFS on missing/corrupt data. */
 export async function getPrefs(): Promise<Preferences> {
   const raw = await readRaw(local(), PREFS_KEY);

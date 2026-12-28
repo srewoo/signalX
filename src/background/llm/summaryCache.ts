@@ -18,7 +18,7 @@ const SUMMARY_KEY = '__signalx_summary_v2';
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_ENTRIES = 200;
 
-const mapSchema = z.record(cachedSummarySchema);
+const mapSchema = z.record(z.string(), cachedSummarySchema);
 
 function entryKey(
   clusterId: string,

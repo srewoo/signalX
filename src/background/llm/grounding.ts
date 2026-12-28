@@ -1,4 +1,5 @@
 import { RESEARCH_PROVIDERS, type ProviderId, type ProviderSettings, type ResearchSource } from '../../shared/contracts';
+import { charOffset, insertCitations, type CitationSpot } from './groundingCitations';
 
 /**
  * Provider-native grounded web search, one request shape + response parser per
@@ -112,37 +113,72 @@ const arr = (v: unknown): readonly Json[] => (Array.isArray(v) ? (v as Json[]) :
 const obj = (v: unknown): Json => (typeof v === 'object' && v !== null ? (v as Json) : {});
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
+const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
+
 /** Anthropic: text blocks carry web_search_result_location citations; result blocks list pages. */
 function parseAnthropic(body: Json): GroundedOutput {
   const blocks = arr(body.content);
-  const text = blocks.filter((b) => b.type === 'text').map((b) => str(b.text)).join('');
-  const cited = blocks.flatMap((b) => arr(b.citations)).filter((c) => c.type === 'web_search_result_location');
+  const isCite = (c: Json): boolean => c.type === 'web_search_result_location';
+  const spots: CitationSpot[] = [];
+  let text = '';
+  for (const b of blocks.filter((x) => x.type === 'text')) {
+    const start = text.length;
+    text += str(b.text);
+    // A cited block is one claim, so its sources belong at its end.
+    for (const c of arr(b.citations).filter(isCite)) spots.push({ start, end: text.length, url: str(c.url) });
+  }
+  const cited = blocks.flatMap((b) => arr(b.citations)).filter(isCite);
   // Search errors arrive as a result block whose content is an object, not a list.
   const found = blocks.filter((b) => b.type === 'web_search_tool_result').flatMap((b) => arr(b.content));
-  return { text, sources: cleanSources(cited.length > 0 ? cited : found) };
+  const sources = cleanSources(cited.length > 0 ? cited : found);
+  return { text: insertCitations(text, spots, sources), sources };
 }
+
+const toSpot = (a: Json, offset = 0): CitationSpot => ({
+  start: offset + num(a.start_index), end: offset + num(a.end_index), url: str(a.url),
+});
 
 /** OpenAI Responses: message items → output_text parts with url_citation annotations. */
 function parseOpenAI(body: Json): GroundedOutput {
   const parts = arr(body.output).filter((o) => o.type === 'message').flatMap((o) => arr(o.content));
-  const textParts = parts.filter((p) => p.type === 'output_text');
-  const notes = textParts.flatMap((p) => arr(p.annotations)).filter((a) => a.type === 'url_citation');
-  return { text: textParts.map((p) => str(p.text)).join(''), sources: cleanSources(notes) };
+  const notes: Json[] = [];
+  const spots: CitationSpot[] = [];
+  let text = '';
+  for (const p of parts.filter((x) => x.type === 'output_text')) {
+    for (const a of arr(p.annotations).filter((x) => x.type === 'url_citation')) {
+      notes.push(a);
+      if (typeof a.end_index === 'number') spots.push(toSpot(a, text.length));
+    }
+    text += str(p.text);
+  }
+  const sources = cleanSources(notes);
+  return { text: insertCitations(text, spots, sources), sources };
 }
 
-/** Gemini: groundingMetadata.groundingChunks[].web.{uri,title}. */
+/** Gemini: groundingChunks[].web.{uri,title}; groundingSupports[] say which text each backs. */
 function parseGemini(body: Json): GroundedOutput {
   const cand = obj(arr(body.candidates)[0]);
   const text = arr(obj(cand.content).parts).map((p) => str(p.text)).join('');
-  const chunks = arr(obj(cand.groundingMetadata).groundingChunks).map((c) => obj(c.web));
-  return { text, sources: cleanSources(chunks.map((w) => ({ url: w.uri, title: w.title }))) };
+  const meta = obj(cand.groundingMetadata);
+  const chunks = arr(meta.groundingChunks).map((c) => obj(c.web));
+  const sources = cleanSources(chunks.map((w) => ({ url: w.uri, title: w.title })));
+  const spots = arr(meta.groundingSupports).flatMap((s) => {
+    const segment = obj(s.segment);
+    const start = charOffset(text, num(segment.startIndex));
+    const end = charOffset(text, num(segment.endIndex));
+    const indices: readonly unknown[] = Array.isArray(s.groundingChunkIndices) ? s.groundingChunkIndices : [];
+    return indices.map((i) => ({ start, end, url: str(chunks[num(i)]?.uri) }));
+  });
+  return { text: insertCitations(text, spots, sources), sources };
 }
 
 /** OpenRouter: choices[0].message.annotations[].url_citation.{url,title}. */
 function parseOpenRouter(body: Json): GroundedOutput {
   const msg = obj(obj(arr(body.choices)[0]).message);
   const notes = arr(msg.annotations).filter((a) => a.type === 'url_citation').map((a) => obj(a.url_citation));
-  return { text: str(msg.content), sources: cleanSources(notes) };
+  const sources = cleanSources(notes);
+  const spots = notes.filter((n) => typeof n.end_index === 'number').map((n) => toSpot(n));
+  return { text: insertCitations(str(msg.content), spots, sources), sources };
 }
 
 export function parseGrounded(provider: ProviderId, body: unknown): GroundedOutput {

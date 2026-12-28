@@ -1,4 +1,4 @@
-/** Static display catalogs: countries, categories, providers, models, source pips. */
+/** Static display catalogs: countries, categories, providers, models, profiles. */
 
 import type { CountryCode, Category, ProfileId, ProviderId, SummaryType } from '../../shared/contracts';
 
@@ -45,18 +45,18 @@ export const SUMMARY_LENGTHS: readonly { type: SummaryType; label: string }[] = 
   { type: 'keyfacts', label: 'Key Facts (bullets)' },
 ];
 
-interface ProviderInfo { readonly id: ProviderId; readonly name: string; readonly billingUrl: string }
+interface ProviderInfo { readonly id: ProviderId; readonly name: string; readonly billingUrl: string; readonly keyUrl: string; readonly keyNote: string }
 
 export const PROVIDERS: readonly ProviderInfo[] = [
-  { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing' },
-  { id: 'openai', name: 'OpenAI', billingUrl: 'https://platform.openai.com/account/billing' },
-  { id: 'gemini', name: 'Gemini', billingUrl: 'https://aistudio.google.com/app/billing' },
-  { id: 'openrouter', name: 'OpenRouter', billingUrl: 'https://openrouter.ai/credits' },
-  { id: 'ollama', name: 'Ollama (local)', billingUrl: 'https://ollama.com/download' },
-  { id: 'nano', name: 'Chrome AI (free)', billingUrl: 'https://developer.chrome.com/docs/ai/get-started' },
+  { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing', keyUrl: 'https://console.anthropic.com/settings/keys', keyNote: 'You pay that company for what you use.' },
+  { id: 'openai', name: 'OpenAI', billingUrl: 'https://platform.openai.com/account/billing', keyUrl: 'https://platform.openai.com/api-keys', keyNote: 'You pay that company for what you use.' },
+  { id: 'gemini', name: 'Gemini', billingUrl: 'https://aistudio.google.com/app/billing', keyUrl: 'https://aistudio.google.com/apikey', keyNote: "Google offers a free tier with limits, and may use what free-tier keys send to improve its products." },
+  { id: 'openrouter', name: 'OpenRouter', billingUrl: 'https://openrouter.ai/credits', keyUrl: 'https://openrouter.ai/keys', keyNote: 'You pay that company for what you use.' },
+  { id: 'ollama', name: 'Ollama (local)', billingUrl: 'https://ollama.com/download', keyUrl: 'https://ollama.com/download', keyNote: '' },
+  { id: 'nano', name: 'Chrome AI (free)', billingUrl: 'https://developer.chrome.com/docs/ai/get-started', keyUrl: 'https://developer.chrome.com/docs/ai/get-started', keyNote: '' },
 ];
 
-const FALLBACK_PROVIDER: ProviderInfo = PROVIDERS[0] ?? { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing' };
+const FALLBACK_PROVIDER: ProviderInfo = PROVIDERS[0] ?? { id: 'anthropic', name: 'Anthropic', billingUrl: 'https://console.anthropic.com/settings/billing', keyUrl: 'https://console.anthropic.com/settings/keys', keyNote: 'You pay that company for what you use.' };
 
 export function provider(id: ProviderId): ProviderInfo {
   return PROVIDERS.find((p) => p.id === id) ?? FALLBACK_PROVIDER;
@@ -64,17 +64,17 @@ export function provider(id: ProviderId): ProviderInfo {
 
 export const MODELS: Readonly<Record<ProviderId, readonly { id: string; label: string }[]>> = {
   anthropic: [
-    { id: 'claude-haiku-4-5', label: 'claude-haiku-4-5 (fast · cheap — recommended)' },
+    { id: 'claude-haiku-4-5', label: 'claude-haiku-4-5 (recommended: fast, cheap)' },
     { id: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6 (balanced)' },
     { id: 'claude-opus-4-8', label: 'claude-opus-4-8 (highest quality)' },
   ],
   openai: [
-    { id: 'gpt-5-mini', label: 'gpt-5-mini (fast · cheap — recommended)' },
+    { id: 'gpt-5-mini', label: 'gpt-5-mini (recommended: fast, cheap)' },
     { id: 'gpt-5.1', label: 'gpt-5.1 (balanced)' },
     { id: 'gpt-5-nano', label: 'gpt-5-nano (fastest · cheapest)' },
   ],
   gemini: [
-    { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (fast · cheap — recommended)' },
+    { id: 'gemini-2.5-flash', label: 'gemini-2.5-flash (recommended: fast, cheap)' },
     { id: 'gemini-2.5-flash-lite', label: 'gemini-2.5-flash-lite (fastest · cheapest)' },
     { id: 'gemini-3-pro-preview', label: 'gemini-3-pro-preview (highest quality)' },
   ],
@@ -84,40 +84,16 @@ export const MODELS: Readonly<Record<ProviderId, readonly { id: string; label: s
     { id: 'google/gemini-2.5-flash', label: 'gemini-2.5-flash (via OpenRouter)' },
   ],
   ollama: [
-    { id: 'llama3.2', label: 'llama3.2 (local — no key needed)' },
-    { id: 'mistral', label: 'mistral (local — no key needed)' },
-    { id: 'qwen2.5', label: 'qwen2.5 (local — no key needed)' },
+    { id: 'llama3.2', label: 'llama3.2 (local, no key needed)' },
+    { id: 'mistral', label: 'mistral (local, no key needed)' },
+    { id: 'qwen2.5', label: 'qwen2.5 (local, no key needed)' },
   ],
-  nano: [{ id: 'gemini-nano', label: 'Gemini Nano (on-device — free)' }],
+  nano: [{ id: 'gemini-nano', label: 'Gemini Nano (on-device, free)' }],
 };
 
 /** Recommended (first) model id for a provider, guaranteed defined. */
 export function defaultModel(id: ProviderId): string {
   return MODELS[id][0]?.id ?? 'claude-haiku-4-5';
-}
-
-/** Map a sourceId to a pip CSS class + single-letter initial used in the prototype. */
-export function pipClass(sourceId: string): string {
-  const map: Record<string, string> = {
-    bbc: 'pip-bbc', cnn: 'pip-cnn', reuters: 'pip-reu', reu: 'pip-reu',
-    toi: 'pip-toi', ht: 'pip-ht', thehindu: 'pip-toi', ie: 'pip-toi',
-  };
-  return map[sourceId.toLowerCase()] ?? 'pip-default';
-}
-
-/** Perspective card class for the comparison view, by source name. */
-export function perspClass(sourceName: string): string {
-  const n = sourceName.toLowerCase();
-  if (n.includes('bbc')) return 'p-bbc';
-  if (n.includes('cnn')) return 'p-cnn';
-  if (n.includes('reuters')) return 'p-reu';
-  if (n.includes('hindustan')) return 'p-ht';
-  if (n.includes('times') || n.includes('hindu') || n.includes('express')) return 'p-toi';
-  return '';
-}
-
-export function pipInitial(sourceName: string): string {
-  return (sourceName.trim()[0] ?? '?').toUpperCase();
 }
 
 /** Summary profiles for Settings, plus the section headings each one uses. */

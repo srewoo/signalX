@@ -1,18 +1,21 @@
 /**
- * Situation view for a followed topic: the topic's story clusters newest first,
- * split into "New since last check" and "Earlier", with a key-gated AI brief of
- * just the new clusters. Last-check time is per-device (localStorage) — it is a
- * reading convenience, not synced state.
+ * Situation view for a followed topic: leads with how many stories are new,
+ * then the topic's clusters newest first, split into new and earlier, with a
+ * key-gated AI brief of just the new clusters. Last-check time is per-device
+ * (localStorage): a reading convenience, not synced state.
  */
 
 import { el, render } from '../lib/dom';
 import { backbar } from '../components/chrome';
-import { skelCards } from '../components/skeletons';
+import { bigNumber } from '../components/leadStory';
+import { storyList } from '../components/storyCard';
+import { skelRows } from '../components/skeletons';
 import { errorCard } from '../components/errorCard';
+import { keylessOverviewCard, overviewErrorCard, overviewLoadingCard, overviewResultCard } from '../components/overviewCard';
+import { loadRead } from '../lib/reading';
 import { send } from '../lib/messaging';
 import { relativeTime, splitSince } from '../lib/time';
 import { navigate, navEpoch, type AppContext } from '../router';
-import { keylessOverviewCard, overviewErrorCard, overviewLoadingCard, overviewResultCard, resultList } from './search';
 import type { StoryCluster } from '../../shared/contracts';
 
 const SEEN_PREFIX = 'signalx-situation-seen:';
@@ -36,14 +39,17 @@ function markSeen(topic: string): void {
 
 export function renderSituation(root: HTMLElement, ctx: AppContext, topic: string): void {
   const content = el('div', { class: 'content' });
-  render(root, backbar('Feed', () => navigate({ view: 'feed' })), content);
+  render(root, backbar('Feed', () => navigate({ view: 'feed' }), { title: topic }), content);
   void load(content, ctx, topic);
 }
 
 async function load(content: HTMLElement, ctx: AppContext, topic: string): Promise<void> {
   const e = navEpoch();
-  render(content, skelCards(3));
-  const res = await send({ type: 'search/query', query: topic, country: ctx.country });
+  render(content, skelRows(4));
+  const [res, read] = await Promise.all([
+    send({ type: 'search/query', query: topic, country: ctx.country }),
+    loadRead(),
+  ]);
   if (navEpoch() !== e) return;
   if (!res.ok) {
     render(content, errorCard(res.error, { onRetry: () => void load(content, ctx, topic) }));
@@ -52,18 +58,16 @@ async function load(content: HTMLElement, ctx: AppContext, topic: string): Promi
 
   const since = readSeen(topic);
   const { fresh, earlier } = splitSince(res.value.clusters, since);
-  const brief = el('div', {});
+  const brief = el('div', { style: 'margin-top:16px;' });
+  const open = (cluster: StoryCluster): void => navigate({ view: 'summary', cluster, summaryType: 'short' });
+  const window = since ? `since you last checked, ${relativeTime(since)}` : 'in the last 24 hours';
   render(
     content,
-    el('h3', { class: 'summary-title', style: 'font-size:15px;' }, [`★ ${topic}`]),
-    el('div', { class: 'section-h' }, [
-      since ? `New since your last check (${relativeTime(since)})` : 'New in the last 24 hours',
-      el('span', { class: 'meta-right' }, [String(fresh.length)]),
-    ]),
+    bigNumber(String(fresh.length), `new ${window}`),
     brief,
-    fresh.length > 0 ? resultList(fresh) : el('div', { class: 'empty-state' }, ['Nothing new since your last check.']),
-    earlier.length > 0 ? el('div', { class: 'section-h' }, ['Earlier']) : null,
-    earlier.length > 0 ? resultList(earlier) : null,
+    fresh.length > 0 ? storyList(fresh, open, read) : null,
+    earlier.length > 0 ? el('h2', { class: 'section-h' }, ['Earlier']) : null,
+    earlier.length > 0 ? storyList(earlier, open, read) : null,
   );
   markSeen(topic);
 
@@ -91,9 +95,7 @@ async function loadBrief(host: HTMLElement, topic: string, fresh: readonly Story
     host,
     overviewResultCard(overview, model, estCostUsd, cached, BRIEF_LABEL),
     clustersUsed < fresh.length
-      ? el('div', { class: 'hint', style: 'margin:-4px 0 8px;' }, [
-          `Brief covers the ${clustersUsed} most-covered of ${fresh.length} new stories.`,
-        ])
+      ? el('div', { class: 'hint' }, [`Covers the ${clustersUsed} most-covered of ${fresh.length} new stories.`])
       : null,
   );
 }

@@ -15,8 +15,7 @@ import type { AppContext } from '../router';
 const DISMISS_KEY = 'signalx.nanoBannerDismissed';
 
 const MESSAGE =
-  "You're on Chrome's free built-in AI. Summaries run on your device and may miss " +
-  "details — long articles are trimmed to fit the model's smaller limit.";
+  "Chrome's built-in AI writes your summaries on this device. It trims long articles, so details may be missing.";
 
 function dismissed(): boolean {
   try {
@@ -59,7 +58,7 @@ export function nanoBanner(ctx: AppContext): HTMLElement | null {
         rememberDismissal();
         banner.remove();
       },
-    }, [icon('x', 14)]),
+    }, [icon('x', 16)]),
   );
   return banner;
 }

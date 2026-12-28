@@ -9,7 +9,7 @@ import { icon } from '../lib/icons';
 import { MODELS, provider as providerInfo } from '../lib/catalog';
 import { send } from '../lib/messaging';
 import { isKeylessProvider } from '../../shared/contracts';
-import type { Draft } from './settings';
+import type { Draft } from './settingsProvider';
 
 type ModelOption = { readonly id: string; readonly label: string };
 
@@ -81,7 +81,7 @@ export function modelField(draft: Draft): HTMLElement {
     persistIfVerified(draft);
   });
 
-  const hint = el('div', { class: 'hint', style: 'margin-top:6px;' }, []);
+  const hint = el('div', { class: 'hint' }, []);
 
   const filter = el('input', {
     class: 'input', type: 'search', placeholder: 'Filter models…',
@@ -94,10 +94,10 @@ export function modelField(draft: Draft): HTMLElement {
     'aria-label': 'Refresh model list',
     title: 'Refresh model list',
     onClick: () => void refreshModels(draft),
-  }, [icon('refresh-cw', 14)]);
+  }, [icon('refresh-cw', 16)]);
 
-  const labelRow = el('div', { style: 'display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;' }, [
-    el('label', { style: 'margin:0;' }, ['Model']),
+  const labelRow = el('div', { class: 'label-row' }, [
+    el('label', {}, ['Model']),
     refresh,
   ]);
 
@@ -146,7 +146,8 @@ export async function refreshModels(draft: Draft): Promise<void> {
     handle.all = res.value.models;
     applyFilter(handle);
     const now = handle.select.value;
-    setText(handle.hint, `${res.value.models.length} models available to this key on ${providerName}`);
+    const n = res.value.models.length;
+    setText(handle.hint, `${n} model${n === 1 ? '' : 's'} available on ${providerName}`);
     // Auto-correct: the stored model vanished from the live list — persist the
     // new selection so the saved config stays consistent with what's shown.
     if (now !== before) {
@@ -159,7 +160,7 @@ export async function refreshModels(draft: Draft): Promise<void> {
   // Fallback (or transport error): restore the static catalog defaults.
   handle.all = MODELS[draft.provider];
   applyFilter(handle);
-  setText(handle.hint, 'Couldn’t fetch live model list — showing defaults.');
+  setText(handle.hint, 'Could not load the live model list, so these are the defaults.');
 }
 
 /** Drop the reference to this screen's model field (called on view leave). */

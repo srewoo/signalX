@@ -24,7 +24,7 @@ describe('getPrefs / setPrefs', () => {
 
   it('should round-trip valid preferences through set then get', async () => {
     const { getPrefs, setPrefs } = await load();
-    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark', monthlyBudgetUsd: 0, summaryLanguage: 'auto', followedTopics: [], digestEnabled: false, summaryProfile: 'finance-news' };
+    const prefs: Preferences = { country: 'US', defaultSummaryType: 'detailed', theme: 'dark', monthlyBudgetUsd: 0, summaryLanguage: 'auto', followedTopics: [], digestEnabled: false, summaryProfile: 'finance-news', mutedOutlets: ['Example'], mutedTopics: ['cricket'], hideRead: true, briefingEnabled: true, briefingHour: 7 };
     await setPrefs(prefs);
     expect(await getPrefs()).toEqual(prefs);
   });

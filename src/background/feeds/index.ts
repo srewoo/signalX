@@ -7,12 +7,13 @@ import type {
 } from '../../shared/contracts';
 import { appError, err, ok } from '../result';
 import { log } from '../logger';
-import { getProvider } from '../storage/settings';
+import { getPrefs, getProvider } from '../storage/settings';
 import { CUSTOM_FEED_ID_PREFIX } from '../storage/customFeeds';
 import { listCustomFeeds } from './custom';
 import { pinClusters, rankClusters } from './cluster';
 import { clusterSmart } from './embedCache';
 import { recordFetchOutcomes } from './health';
+import { applyMutes } from './mute';
 import { fetchFeed } from './rss';
 import { googleNewsSearch, sourcesFor } from './sources';
 import { trendingTopics } from './trending';
@@ -33,6 +34,17 @@ interface AggregateResult {
 /** A cluster is "custom" if any of its articles came from a user-added feed. */
 function hasCustomArticle(cluster: StoryCluster): boolean {
   return cluster.articles.some((a) => a.sourceId.startsWith(CUSTOM_FEED_ID_PREFIX));
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Some feeds never drop old items, and undated relevance results can be years old. */
+const MAX_AGE_MS = 7 * DAY_MS;
+/** Blogs people add themselves often post less than weekly. */
+const MAX_CUSTOM_AGE_MS = 30 * DAY_MS;
+
+export function isCurrent(article: Article, now = Date.now()): boolean {
+  const limit = article.sourceId.startsWith(CUSTOM_FEED_ID_PREFIX) ? MAX_CUSTOM_AGE_MS : MAX_AGE_MS;
+  return now - Date.parse(article.publishedAt) <= limit;
 }
 
 /** Fetch every source for a country/category in parallel; tolerate partial failure. */
@@ -61,7 +73,7 @@ async function aggregate(country: CountryCode, category: Category): Promise<Aggr
     if (job) outcomes.set(job.id, !r.failed);
     if (!r.failed) anyOk = true;
     for (const a of r.articles) {
-      if (seen.has(a.id)) continue;
+      if (seen.has(a.id) || !isCurrent(a)) continue;
       seen.add(a.id);
       articles.push(a);
     }
@@ -86,7 +98,40 @@ export async function getFeed(
   country: CountryCode,
   category: Category,
 ): Promise<Result<FeedResponse>> {
+  const res = await loadShared(country, category);
+  if (!res.ok) return res;
+  return ok({ ...res.value, clusters: await withoutMuted(res.value.clusters) });
+}
+
+/** Apply the reader's mutes, indexing any story whose id changed as a result. */
+async function withoutMuted(clusters: readonly StoryCluster[]): Promise<readonly StoryCluster[]> {
+  const shown = applyMutes(clusters, await getPrefs());
+  const known = new Set(clusters);
+  const changed = shown.filter((c) => !known.has(c));
+  if (changed.length > 0) await indexClusters(changed);
+  return shown;
+}
+
+const inFlight = new Map<string, Promise<Result<FeedResponse>>>();
+
+/**
+ * The panel asks for the feed and its trending topics together, and both need
+ * the same articles. Sharing the load keeps that to one fetch per source.
+ */
+function loadShared(country: CountryCode, category: Category): Promise<Result<FeedResponse>> {
   const scope = `${country}:${category}`;
+  const running = inFlight.get(scope);
+  if (running) return running;
+  const load = loadFeed(country, category, scope).finally(() => inFlight.delete(scope));
+  inFlight.set(scope, load);
+  return load;
+}
+
+async function loadFeed(
+  country: CountryCode,
+  category: Category,
+  scope: string,
+): Promise<Result<FeedResponse>> {
   const cached = await readFeedCache(scope);
   if (cached && cached.fresh) {
     await indexClusters(cached.clusters);
@@ -156,7 +201,8 @@ export async function search(query: string, country: CountryCode): Promise<Resul
     return err(appError('FEED_UNAVAILABLE', 'Search is unavailable right now. Try again shortly.'));
   }
   const provider = await getProvider();
-  const { clusters } = await clusterSmart(res.articles, provider);
+  const { clusters } = await clusterSmart(res.articles.filter((a) => isCurrent(a)), provider);
   await indexClusters(clusters);
-  return ok({ clusters, totalArticles: res.articles.length });
+  const shown = await withoutMuted(clusters);
+  return ok({ clusters: shown, totalArticles: shown.reduce((n, c) => n + c.articles.length, 0) });
 }

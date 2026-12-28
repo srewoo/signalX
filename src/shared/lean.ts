@@ -35,8 +35,13 @@ const SOURCE_LEAN: Record<string, Lean> = {
   politico: 'center',
   cnbc: 'center',
   espn: 'unrated',
+  foxnews: 'right',
+  nypost: 'right',
   // UK / AU
   guardian: 'left',
+  telegraph: 'right',
+  thetimes: 'center-right',
+  theaustralian: 'center-right',
   abcau: 'state',
   smh: 'center-left',
   // India
@@ -47,6 +52,7 @@ const SOURCE_LEAN: Record<string, Lean> = {
   ndtv: 'center-left',
   livemint: 'center',
   scroll: 'center-left',
+  swarajya: 'center-right',
   // SG / AE
   cna: 'state',
   straitstimes: 'center',
@@ -54,6 +60,22 @@ const SOURCE_LEAN: Record<string, Lean> = {
   khaleejtimes: 'center',
   gulfnews: 'center',
   arabianbusiness: 'center',
+  // Canada / Ireland
+  cbc: 'state',
+  nationalpost: 'center-right',
+  rte: 'state',
+  // Germany / France
+  spiegel: 'center-left',
+  zeit: 'center-left',
+  tagesschau: 'state',
+  welt: 'center-right',
+  lemonde: 'center-left',
+  liberation: 'left',
+  lefigaro: 'center-right',
+  france24: 'state',
+  // Brazil
+  estadao: 'center-right',
+  agenciabrasil: 'state',
   // Tech verticals — product/industry press, not political outlets.
   techcrunch: 'unrated',
   theverge: 'unrated',
@@ -64,6 +86,28 @@ const SOURCE_LEAN: Record<string, Lean> = {
 /** Lean for a sourceId; user/custom/unknown feeds are 'unrated'. */
 export function leanOf(sourceId: string): Lean {
   return SOURCE_LEAN[sourceId.toLowerCase()] ?? 'unrated';
+}
+
+/** Publisher names as Google News prints them, where they differ from ours. */
+const NAME_ALIASES: Record<string, string> = {
+  bbcnews: 'bbc', cnncom: 'cnn', deutschewelle: 'dw', dwcom: 'dw',
+  newyorktimes: 'nyt', wallstreetjournal: 'wsj', wsjcom: 'wsj', politicocom: 'politico',
+  newyorkpost: 'nypost', dailytelegraph: 'telegraph', timesofindia: 'toi', hindustantimes: 'ht', hindu: 'thehindu',
+  indianexpress: 'ie', mint: 'livemint', scrollin: 'scroll', abcnewsau: 'abcau', channelnewsasia: 'cna',
+  times: 'thetimes', thetimesuk: 'thetimes', straitstimes: 'straitstimes', national: 'thenational',
+  derspiegel: 'spiegel', diezeit: 'zeit', zeitonline: 'zeit', diewelt: 'welt', rténews: 'rte',
+};
+
+/**
+ * Our id for an article's outlet. Search results all arrive as "Google News"
+ * and carry the publisher only as a name, so fall back to matching that.
+ */
+export function outletId(article: { readonly sourceId: string; readonly sourceName: string }): string {
+  if (article.sourceId in SOURCE_LEAN) return article.sourceId;
+  const key = article.sourceName.toLowerCase().replace(/^the /, '').replace(/[^\p{L}\p{N}]/gu, '');
+  const id = NAME_ALIASES[key] ?? key;
+  if (id in SOURCE_LEAN) return id;
+  return `the${id}` in SOURCE_LEAN ? `the${id}` : article.sourceId;
 }
 
 const LABELS: Record<Lean, string> = {
@@ -93,6 +137,11 @@ const SOURCE_OWNERSHIP: Record<string, Ownership> = {
   aljazeera: 'state-owned',
   cna: 'state-owned',
   thenational: 'state-owned',
+  cbc: 'public-broadcaster',
+  rte: 'public-broadcaster',
+  tagesschau: 'public-broadcaster',
+  france24: 'public-broadcaster',
+  agenciabrasil: 'state-owned',
 };
 
 /** Ownership/funding class; unknown sources default to 'private'. */
@@ -120,18 +169,23 @@ const RIGHT_SIDE: readonly Lean[] = ['center-right', 'right'];
  * outlets but an entire side of the spectrum is absent, say so. Returns null
  * when the cluster is too small to judge or no side is missing. State/unrated
  * outlets count toward neither side.
+ *
+ * `roster` is every outlet the reader's feed draws on. A side the feed does not
+ * carry at all cannot be missing from one story, so no gap is reported for it.
+ * Omit it for searches, which draw on every publisher.
  */
-export function blindspot(sourceIds: readonly string[]): string | null {
+export function blindspot(sourceIds: readonly string[], roster?: readonly string[]): string | null {
+  const carried = (side: readonly Lean[]): boolean => !roster || roster.some((id) => side.includes(leanOf(id)));
   const leans = sourceIds.map(leanOf);
   const rated = leans.filter((l) => l !== 'unrated' && l !== 'state');
   if (rated.length < BLINDSPOT_MIN_RATED) return null;
   const hasLeft = rated.some((l) => LEFT_SIDE.includes(l));
   const hasRight = rated.some((l) => RIGHT_SIDE.includes(l));
-  if (!hasRight && hasLeft) {
-    return 'Blindspot: no center-right or right-leaning outlet covers this story in your sources.';
+  if (!hasRight && hasLeft && carried(RIGHT_SIDE)) {
+    return 'Possible blindspot: no center-right or right-leaning outlet was found on this story.';
   }
-  if (!hasLeft && hasRight) {
-    return 'Blindspot: no left or center-left outlet covers this story in your sources.';
+  if (!hasLeft && hasRight && carried(LEFT_SIDE)) {
+    return 'Possible blindspot: no left or center-left outlet was found on this story.';
   }
   return null;
 }

@@ -1,6 +1,6 @@
 {
   "name": "signalx",
-  "version": "1.9",
+  "version": "1.10",
   "description": "AI-powered news aggregator with instant summaries. Stay on top of the headlines without reading every full article.",
   "private": true,
   "type": "module",
@@ -28,6 +28,6 @@
   "dependencies": {
     "@fontsource-variable/inter": "^5.1.0",
     "@mozilla/readability": "^0.6.0",
-    "zod": "^3.23.0"
+    "zod": "^4.6.7"
   }
 }

@@ -1,0 +1,71 @@
+/* Summary, comparison and error surfaces. */
+
+.summary-title { font-size: var(--t-lead); line-height: 28px; font-weight: 700; letter-spacing: -.02em; margin-bottom: var(--s-1); text-wrap: pretty; overflow-wrap: anywhere; }
+
+.gen-meta { display: flex; align-items: center; gap: 0 var(--s-1); font-size: var(--t-meta); line-height: 16px; color: var(--ink-3); flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.gen-live { color: var(--accent); font-weight: 600; }
+
+/* Summary length: joined segments, because exactly one is always active. */
+.sum-tabs, .seg { display: flex; padding: var(--s-half); gap: var(--s-half); border-radius: var(--r-surface); background: var(--line); }
+.sum-tabs { margin: var(--s-2) 0; }
+.sum-tab, .seg-btn { flex: 1; min-height: 32px; padding: 0 var(--s-1); border: none; border-radius: var(--r-control); background: transparent; color: var(--ink-2); font-weight: 600; }
+.sum-tab:hover, .seg-btn:hover { color: var(--ink); }
+.sum-tab.on, .seg-btn.on { background: var(--surface); color: var(--ink); }
+
+/* The one number on a finished summary. */
+.importance { display: flex; align-items: center; gap: var(--s-2); margin-bottom: var(--s-3); }
+.importance .big-number { flex: none; gap: var(--s-half); color: var(--ink); }
+.importance .big-number span { color: var(--ink-3); }
+.importance p { color: var(--ink-2); font-size: var(--t-meta); line-height: 16px; }
+.importance strong { display: block; color: var(--ink); }
+
+/* Prose sits on the page; spacing separates sections, not boxes. */
+.sum-block { margin-bottom: var(--s-3); }
+.sum-block h4 { font-size: var(--t-body); line-height: 24px; font-weight: 700; margin-bottom: var(--s-half); }
+.sum-block p, .sum-block li, .overview-prose { font-size: var(--t-body); line-height: 24px; color: var(--ink); overflow-wrap: anywhere; }
+.sum-block ul { padding-left: var(--s-2); }
+.sum-block li { margin-bottom: var(--s-half); }
+.sum-block .hint { color: var(--ink-3); }
+.quote { margin-bottom: var(--s-1); padding-left: var(--s-2); border-left: 2px solid var(--control); }
+.kf-row { display: flex; gap: var(--s-1); margin-bottom: var(--s-1); line-height: 24px; }
+.keyfact-num { flex: none; width: 24px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.persp { padding: var(--s-2) 0; border-bottom: 1px solid var(--line); }
+.persp .ph { font-weight: 700; }
+.persp .ph span { font-weight: 400; font-size: var(--t-meta); color: var(--ink-3); }
+.persp p { line-height: 24px; color: var(--ink-2); }
+.persp + .sum-block { margin-top: var(--s-3); }
+
+/* Buttons */
+.actions-row { display: flex; gap: var(--s-1); flex-wrap: wrap; }
+.act-btn { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-2); font-weight: 600; white-space: nowrap; border-radius: var(--r-control); border: 1px solid var(--control); background: var(--surface); color: var(--ink); }
+.actions-row .act-btn { padding: 0 var(--s-1); }
+.act-btn:hover:not(:disabled) { border-color: var(--ink); }
+.act-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--surface); }
+.act-btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+.act-btn.borderless { border-color: transparent; background: transparent; color: var(--ink-2); }
+.act-btn.wide { display: flex; width: 100%; }
+.act-btn.danger { border-color: var(--red); color: var(--red); }
+
+.fb-row { display: flex; align-items: center; gap: var(--s-1); margin-bottom: var(--s-2); }
+.fb-label { margin-right: auto; font-size: var(--t-meta); color: var(--ink-3); }
+.fb-btn { width: 32px; height: 32px; border-radius: var(--r-control); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); display: flex; align-items: center; justify-content: center; }
+.fb-btn:hover:not(:disabled) { border-color: var(--control); color: var(--ink); }
+.fb-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); opacity: 1; }
+
+.cursor { display: inline-block; width: 8px; height: 16px; background: var(--accent); vertical-align: text-bottom; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.stop-btn { display: inline-flex; align-items: center; gap: var(--s-1); height: 32px; padding: 0 12px; margin-right: var(--s-1); font-weight: 600; color: var(--red); border: 1px solid var(--red); background: transparent; border-radius: var(--r-control); }
+
+.err-card { border-radius: var(--r-surface); padding: var(--s-2); margin: var(--s-2) 0; }
+.err-card .e-title { font-weight: 700; margin-bottom: var(--s-half); display: flex; align-items: center; gap: var(--s-1); }
+.err-red { background: var(--red-soft); color: var(--red); }
+.err-amber { background: var(--amber-soft); color: var(--amber); }
+.err-actions { display: flex; gap: var(--s-1); margin-top: var(--s-2); }
+.err-btn { display: inline-flex; align-items: center; gap: var(--s-1); min-height: 32px; padding: 0 var(--s-2); font-weight: 600; border-radius: var(--r-control); border: 1px solid currentColor; background: transparent; color: inherit; }
+.err-btn.solid { background: var(--surface); }
+
+/* Citation: a small numbered key that opens the article behind a statement. */
+.cite { min-width: 24px; height: 24px; margin-left: 2px; padding: 0 var(--s-half); border: none; border-radius: var(--r-control); background: var(--line); color: var(--ink-2); font-size: var(--t-meta); font-weight: 600; line-height: 16px; vertical-align: baseline; }
+.cite:hover { background: var(--accent-soft); color: var(--accent); }
+.text-link { padding: 0; border: none; background: none; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }

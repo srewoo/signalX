@@ -1,0 +1,86 @@
+/* Panel frame: top bar, navigation, scroll area, sheets, footer. */
+
+html, body { height: 100%; }
+body {
+  font: 400 var(--t-body)/1.5 var(--font);
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Icons inherit text colour via currentColor. */
+.icon { flex: none; display: inline-block; vertical-align: middle; }
+
+.panel { width: 100%; height: 100vh; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+.topbar { display: flex; align-items: center; gap: var(--s-1); min-height: 56px; padding: 0 var(--s-1) 0 var(--s-2); background: var(--surface); border-bottom: 1px solid var(--line); flex-shrink: 0; }
+.topbar .title { font-weight: 700; font-size: var(--t-head); letter-spacing: -.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar .spacer { flex: 1; }
+.logo { width: 24px; height: 24px; flex: none; border-radius: var(--r-control); background: url('../../../icons/icon48.png') center / cover; }
+
+.nav-rail { display: flex; }
+.nav-ico { min-width: 56px; height: 56px; border: none; background: transparent; color: var(--ink-2); font-size: var(--t-meta); font-weight: 500; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-half); }
+.nav-ico:hover { color: var(--ink); }
+.nav-ico.on { color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px var(--accent); }
+.nav-ico:focus-visible, .cat:focus-visible { outline-offset: -4px; }
+/* The logo still names the product when the panel is dragged very narrow. */
+@media (max-width: 359px) { .nav-rail ~ .title, .topbar:has(.nav-rail) .title { display: none; } }
+
+.back-row { display: flex; align-items: center; gap: var(--s-half); height: 40px; margin-left: calc(-1 * var(--s-1)); padding-right: var(--s-1); font-weight: 600; color: var(--ink-2); border: none; background: transparent; }
+.back-row:hover { color: var(--ink); }
+.bar-action { display: inline-flex; align-items: center; gap: var(--s-1); height: 40px; padding: 0 var(--s-1); border: none; border-radius: var(--r-control); background: transparent; color: var(--ink-2); font-weight: 600; }
+.bar-action:hover { background: var(--bg); color: var(--ink); }
+
+/* Categories: a text row, so the underline is the only mark competing with nav. */
+.cats { display: flex; gap: var(--s-2); padding: 0 var(--s-2); overflow-x: auto; flex-shrink: 0; background: var(--surface); border-bottom: 1px solid var(--line); scrollbar-width: none; }
+.cat { height: 40px; border: none; background: transparent; color: var(--ink-2); font-weight: 500; white-space: nowrap; }
+.cat:hover { color: var(--ink); }
+.cat.on { color: var(--ink); font-weight: 700; box-shadow: inset 0 -2px var(--ink); }
+
+.content { flex: 1; overflow-y: auto; padding: var(--s-2) var(--s-2) var(--s-3); }
+.section-h { display: flex; align-items: center; gap: var(--s-1); margin: var(--s-4) 0 var(--s-1); font-size: var(--t-head); line-height: 24px; font-weight: 700; letter-spacing: -.01em; }
+.content > .section-h:first-child, .content > :first-child > .section-h:first-child { margin-top: 0; }
+/* Story rows bring their own top padding. */
+.section-h:has(+ div > .story) { margin-bottom: 0; }
+
+/* Search field */
+.searchbar { padding: var(--s-1) var(--s-2); background: var(--surface); border-bottom: 1px solid var(--line); }
+.search-input { display: flex; align-items: center; gap: var(--s-1); width: 100%; height: 40px; padding: 0 var(--s-1) 0 12px; background: var(--surface); border: 1px solid var(--control); border-radius: var(--r-surface); color: var(--ink-3); text-align: left; }
+.search-input:hover { border-color: var(--ink-2); }
+.search-input:focus-within { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 0; }
+/* The wrapper above draws the focus ring for the borderless input. */
+.search-input input { flex: 1; min-width: 0; border: none; background: transparent; color: var(--ink); outline: none; }
+.search-input input::-webkit-search-cancel-button { display: none; }
+.search-clear { width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: var(--ink-3); border: none; background: transparent; }
+
+/* Bottom sheet: second and last glass surface, so the feed stays visible behind. */
+.sheet-scrim { position: absolute; inset: 0; background: rgb(11 19 34 / .4); display: flex; align-items: flex-end; z-index: 10; }
+.sheet { width: 100%; max-height: 75%; overflow-y: auto; padding: var(--s-1) var(--s-2) var(--s-3); border-radius: var(--r-sheet) var(--r-sheet) 0 0; background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+.sheet .grab { width: 32px; height: 4px; border-radius: 2px; background: var(--control); margin: 0 auto var(--s-2); }
+.sheet h3 { font-size: var(--t-head); font-weight: 700; margin-bottom: var(--s-1); }
+.opt-row, .new-folder { display: flex; align-items: center; gap: var(--s-1); min-height: 40px; padding: 0 var(--s-1); border-radius: var(--r-control); width: 100%; text-align: left; border: none; background: transparent; color: var(--ink); }
+.opt-row:hover, .new-folder:hover { background: var(--bg); }
+.opt-row.sel { color: var(--accent); font-weight: 700; }
+.opt-row .opt-label { flex: 1; }
+.opt-row .check { display: inline-flex; }
+.new-folder { color: var(--accent); font-weight: 600; }
+
+.page-footer { display: flex; justify-content: center; gap: var(--s-2); margin-top: var(--s-3); padding-top: var(--s-1); border-top: 1px solid var(--line); }
+.footer-link { height: 32px; padding: 0 var(--s-1); border: none; background: transparent; color: var(--ink-3); font-size: var(--t-meta); font-weight: 600; }
+.footer-link:hover { color: var(--ink); text-decoration: underline; }
+
+/* Quality notice for Chrome's on-device model. */
+.nano-banner { display: flex; align-items: flex-start; gap: var(--s-1); padding: var(--s-1) var(--s-2); background: var(--amber-soft); color: var(--amber); border-bottom: 1px solid var(--line); font-size: var(--t-meta); line-height: 16px; flex-shrink: 0; }
+.nano-banner-text { flex: 1; }
+.nano-banner-x { width: 32px; height: 32px; margin: -4px -8px -4px 0; border: none; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+@media (prefers-reduced-transparency: reduce) {
+  .sheet { background: var(--surface); backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

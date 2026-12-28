@@ -13,7 +13,7 @@ import type { Folder, SavedItem } from '../../shared/contracts';
  * Open the save sheet for a saved item missing its folderId. The caller
  * supplies a factory that stamps the chosen folderId onto the item.
  */
-export async function openSaveSheet(buildItem: (folderId: string) => SavedItem): Promise<void> {
+export async function openSaveSheet(buildItem: (folderId: string) => SavedItem, onSaved?: () => void): Promise<void> {
   const foldersRes = await send({ type: 'bookmarks/listFolders' });
   const folders: Folder[] = foldersRes.ok ? [...foldersRes.value] : [];
 
@@ -56,6 +56,7 @@ export async function openSaveSheet(buildItem: (folderId: string) => SavedItem):
       return;
     }
     handle.close();
+    onSaved?.();
   };
 
   function draw(): void {
@@ -86,8 +87,8 @@ export async function openSaveSheet(buildItem: (folderId: string) => SavedItem):
 
     const saveLabel = (): string => (creating && pendingName.trim() ? 'Create folder & save' : 'Save');
     const saveBtn = el('button', {
-      class: 'act-btn primary',
-      style: 'display:block; width:100%; margin-top:10px; padding:11px 0;',
+      class: 'act-btn primary wide',
+      style: 'margin-top:16px;',
       onClick: () => void onSave(),
     }, [saveLabel()]);
 

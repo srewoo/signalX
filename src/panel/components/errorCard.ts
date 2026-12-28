@@ -61,10 +61,10 @@ const SPECS: Record<AppError['code'], Spec> = {
   },
   NO_KEY: {
     tone: 'err-amber',
-    glyph: 'sparkles',
-    title: 'Add an AI key to use this',
+    glyph: 'key',
+    title: 'Summaries need an AI provider',
     body: (e) => e.message,
-    buttons: (a) => compact(btn('Add key', a.onUpdateKey, false)),
+    buttons: (a) => compact(btn('Set up AI', a.onUpdateKey, false)),
   },
   BILLING: {
     tone: 'err-red',

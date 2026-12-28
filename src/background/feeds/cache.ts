@@ -1,5 +1,6 @@
 import type { StoryCluster } from '../../shared/contracts';
 import { readRaw, session, writeRaw } from '../storage/area';
+import { clusterSchema } from '../storage/schemas';
 import { z } from 'zod';
 
 /**
@@ -10,24 +11,7 @@ import { z } from 'zod';
 
 export const FEED_TTL_MS = 5 * 60 * 1000;
 const CLUSTER_INDEX_KEY = '__signalx_cluster_index_v1';
-const MAX_INDEXED_CLUSTERS = 300;
-
-const articleSchema = z.object({
-  id: z.string(),
-  title: z.string(),
-  url: z.string(),
-  sourceId: z.string(),
-  sourceName: z.string(),
-  publishedAt: z.string(),
-  snippet: z.string().optional(),
-});
-
-const clusterSchema = z.object({
-  id: z.string(),
-  headline: z.string(),
-  articles: z.array(articleSchema),
-  newestAt: z.string(),
-});
+const MAX_INDEXED_CLUSTERS = 800;
 
 const cacheEntrySchema = z.object({
   clusters: z.array(clusterSchema),

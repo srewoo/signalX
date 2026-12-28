@@ -1,57 +1,56 @@
 /**
- * Sources list (prototype screen 7): one row per article, each opens in a
- * background tab; "Open all N in background tabs" bulk action.
+ * Sources list: one row per article, each opens in a background tab, plus an
+ * "Open all" bulk action. sourceRow is shared with the summary and research views.
  */
 
 import { el, render } from '../lib/dom';
 import { icon } from '../lib/icons';
 import { backbar } from '../components/chrome';
-import { pipClass, pipInitial } from '../lib/catalog';
 import { shortAge } from '../lib/time';
 import { send } from '../lib/messaging';
 import { navigate } from '../router';
-import type { StoryCluster, Article } from '../../shared/contracts';
+import type { StoryCluster } from '../../shared/contracts';
 
 export function renderSources(root: HTMLElement, cluster: StoryCluster): void {
   const content = el('div', { class: 'content' });
-  const bar = backbar('Summary', () => navigate({ view: 'summary', cluster, summaryType: 'short' }));
-  bar.appendChild(el('div', { class: 'title', style: 'font-size:14px;' }, [`Sources (${cluster.articles.length})`]));
+  const bar = backbar('Summary', () => navigate({ view: 'summary', cluster, summaryType: 'short' }), {
+    title: `Articles (${cluster.articles.length})`,
+  });
   render(root, bar, content);
-  draw(content, cluster);
-}
-
-function draw(content: HTMLElement, cluster: StoryCluster): void {
   if (cluster.articles.length === 0) {
-    render(content, el('div', { class: 'empty-state' }, ['No source articles for this story.']));
+    render(content, el('div', { class: 'empty-state' }, ['This story has no articles to open.']));
     return;
   }
   render(
     content,
-    el('div', { class: 'hint', style: 'margin-bottom:12px;' }, ['Each source opens in a new background tab — your reading position here is preserved.']),
-    ...cluster.articles.map((a) => sourceRow(a)),
-    el('button', { class: 'act-btn', style: 'margin-top:8px;', onClick: () => void openAll(cluster) }, [`Open all ${cluster.articles.length} in background tabs`]),
+    el('p', { class: 'hint' }, ['Articles open in background tabs, so you keep your place here.']),
+    articleRows(cluster),
   );
 }
 
-function sourceRow(article: Article): HTMLElement {
-  return el('button', {
-    class: 'src-row',
-    'aria-label': `Open ${article.sourceName} article in a background tab: ${article.title}`,
-    onClick: () => void open([article.url]),
-  }, [
-    el('span', { class: `src-pip ${pipClass(article.sourceId)}` }, [pipInitial(article.sourceName)]),
+/** Every article in a cluster, with the bulk action when there is more than one. */
+export function articleRows(cluster: StoryCluster): HTMLElement {
+  const { articles } = cluster;
+  return el('div', {}, [
+    ...articles.map((a) => sourceRow(`${a.sourceName}, ${shortAge(a.publishedAt)}`, a.title, a.url)),
+    articles.length > 1
+      ? el('div', { class: 'actions-row', style: 'margin-top:16px;' }, [
+          el('button', { class: 'act-btn', onClick: () => void open(articles.map((a) => a.url)) }, [`Open all ${articles.length} in background tabs`]),
+        ])
+      : null,
+  ]);
+}
+
+export function sourceRow(byline: string, title: string, url: string): HTMLElement {
+  return el('button', { class: 'src-row', title: 'Opens in a background tab', onClick: () => void open([url]) }, [
     el('div', { class: 's-body' }, [
-      el('div', { class: 's-name' }, [`${article.sourceName} · ${shortAge(article.publishedAt)}`]),
-      el('div', { class: 's-title' }, [article.title]),
+      el('div', { class: 's-title' }, [title]),
+      el('div', { class: 's-name' }, [byline]),
     ]),
-    el('span', { class: 's-open' }, [icon('external-link', 16)]),
+    icon('external-link', 16),
   ]);
 }
 
 async function open(urls: readonly string[]): Promise<void> {
   await send({ type: 'tabs/openSources', urls });
-}
-
-async function openAll(cluster: StoryCluster): Promise<void> {
-  await open(cluster.articles.map((a) => a.url));
 }

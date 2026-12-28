@@ -1,4 +1,5 @@
 import type { Category, CountryCode } from '../../shared/contracts';
+import { BALANCE_SOURCES } from './balanceSources';
 import { EXTRA_SOURCES } from './extraSources';
 import { googleNews, googleNewsSearch } from './googleNews';
 import {
@@ -174,6 +175,7 @@ export const SOURCES: readonly FeedSource[] = [
   },
   // ── 2026-06 expansion (US, AE locals, India, tech verticals) ──
   ...EXTRA_SOURCES,
+  ...BALANCE_SOURCES,
 ];
 
 export { googleNewsSearch };

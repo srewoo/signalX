@@ -10,7 +10,6 @@ import { HELP_PAGE, PRIVACY_PAGE, openPage } from '../lib/pages';
 export function pageFooter(): HTMLElement {
   return el('nav', { class: 'page-footer', 'aria-label': 'Help and legal' }, [
     el('button', { class: 'footer-link', onClick: () => openPage(HELP_PAGE) }, ['Help']),
-    el('span', { class: 'footer-sep' }, ['·']),
     el('button', { class: 'footer-link', onClick: () => openPage(PRIVACY_PAGE) }, ['Privacy Policy']),
   ]);
 }

@@ -1,3 +1,4 @@
+import './zodConfig';
 import { NANO_PORT, STREAM_PORT } from '../shared/contracts';
 import type { Result } from '../shared/contracts';
 import { internal } from './result';
@@ -5,7 +6,9 @@ import { requestSchema } from './requestSchema';
 import { route } from './router';
 import { attachStreamPort } from './stream';
 import { attachNanoDownloadPort } from './nanoDownload';
-import { DIGEST_ALARM, openPanelFromNotification, runDigest, syncDigestAlarm } from './digest';
+import { BRIEFING_ALARM, runBriefing, setBriefingPending, syncBriefingAlarm } from './briefing';
+import { DIGEST_ALARM, runDigest, syncDigestAlarm } from './digest';
+import { openPanelFromNotification } from './notify';
 import { log } from './logger';
 
 const PANEL_PATH = 'src/panel/panel.html';
@@ -24,23 +27,27 @@ chrome.runtime.onInstalled.addListener(() => {
     }
   })();
   void syncDigestAlarm();
+  void syncBriefingAlarm();
 });
 
-// Re-arm the digest alarm on browser startup (alarms persist, but re-syncing
+// Re-arm the alarms on browser startup (alarms persist, but re-syncing
 // also handles prefs changed while the alarm API was unavailable).
 chrome.runtime.onStartup.addListener(() => {
   void syncDigestAlarm();
+  void syncBriefingAlarm();
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name !== DIGEST_ALARM) return;
-  void runDigest().catch((e: unknown) => {
-    log.error('digest run crashed', { reason: e instanceof Error ? e.name : 'unknown' });
+  const run = alarm.name === DIGEST_ALARM ? runDigest : alarm.name === BRIEFING_ALARM ? runBriefing : null;
+  void run?.().catch((e: unknown) => {
+    log.error('scheduled run crashed', { alarm: alarm.name, reason: e instanceof Error ? e.name : 'unknown' });
   });
 });
 
 chrome.notifications.onClicked.addListener((id) => {
-  if (id !== DIGEST_ALARM) return;
+  if (id !== DIGEST_ALARM && id !== BRIEFING_ALARM) return;
+  chrome.notifications.clear(id);
+  if (id === BRIEFING_ALARM) void setBriefingPending();
   void openPanelFromNotification();
 });
 
@@ -82,7 +89,7 @@ chrome.runtime.onMessage.addListener((message: unknown, _sender, sendResponse) =
         .slice(0, 3)
         .map((i) => `${i.path.join('.') || '(root)'}: ${i.code}`)
         .join('; ');
-      const res: Result<never> = { ok: false, error: internal(`Malformed request — ${detail}`) };
+      const res: Result<never> = { ok: false, error: internal(`Malformed request: ${detail}`) };
       sendResponse(res);
       return;
     }

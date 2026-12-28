@@ -236,7 +236,7 @@ describe('the Guardian — edition-aware top feed', () => {
 describe('googleNewsSearch', () => {
   it('should build a country-scoped search URL for an arbitrary query', () => {
     const url = new URL(googleNewsSearch('delhi fire', 'IN'));
-    expect(url.searchParams.get('q')).toBe('delhi fire');
+    expect(url.searchParams.get('q')).toBe('delhi fire when:7d');
     expect(url.searchParams.get('hl')).toBe('en-IN');
   });
 });

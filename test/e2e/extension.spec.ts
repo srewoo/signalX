@@ -57,9 +57,9 @@ test('first-run onboarding renders and skip leads to a terminal feed state', asy
   // Feed shell after skipping.
   await expect(page.locator('.search-input').first()).toBeVisible();
 
-  // Terminal state: story cards, an explicit empty state, or an error card —
-  // anything but skeletons forever.
-  await expect(page.locator('.card, .empty-state, .err-card').first()).toBeVisible({
+  // Terminal state: the lead story, an explicit empty state, or an error card.
+  // The loading placeholder has none of these, so a stuck skeleton fails.
+  await expect(page.locator('.lead-cta, .empty-state, .err-card').first()).toBeVisible({
     timeout: 30_000,
   });
   await page.close();
@@ -67,19 +67,14 @@ test('first-run onboarding renders and skip leads to a terminal feed state', asy
 
 test('settings screen renders provider grid and every v1.3/v1.4 section', async () => {
   const page = await openPanel();
-  await page.goto(`chrome-extension://${extensionId}/src/panel/panel.html#settings`);
-  // Navigate via the rail (hash routing is not used) — click the settings icon.
-  const settingsBtn = page.locator('[aria-label*="ettings"]').first();
-  if (await settingsBtn.isVisible().catch(() => false)) {
-    await settingsBtn.click();
-  }
+  await page.getByRole('button', { name: 'Settings' }).click();
   const body = page.locator('body');
   await expect(body).toContainText('AI Provider', { timeout: 15_000 });
   await expect(body).toContainText('Ollama (local)');
   await expect(body).toContainText('Key storage');
   await expect(body).toContainText('AI spend & monthly budget');
   await expect(body).toContainText('Deep summaries');
-  await expect(body).toContainText('Digest notifications');
+  await expect(body).toContainText('Topic alerts');
   await expect(body).toContainText('Custom RSS feeds');
   await expect(body).toContainText('Source health');
   await page.close();

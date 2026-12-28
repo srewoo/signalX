@@ -43,6 +43,13 @@ const CATEGORY_TERMS: Record<Category, string> = {
   world: 'world',
 };
 
+/**
+ * Google News orders by relevance and will return years-old pages, which then
+ * crowd out today's because a feed is read only to a fixed length.
+ */
+const RECENT_TOP = 'when:2d';
+const RECENT = 'when:7d';
+
 /** Build the country-scoped (hl/gl/ceid) params shared by all Google News URLs. */
 function localeParams(country: CountryCode): URLSearchParams {
   const loc = GN_LANG[country];
@@ -66,21 +73,22 @@ export function googleNews(
   if (category === 'top') {
     if (siteDomain) {
       const search = localeParams(country);
-      search.set('q', `site:${siteDomain}`);
+      search.set('q', `site:${siteDomain} ${RECENT_TOP}`);
       return `${GOOGLE_NEWS}/search?${search.toString()}`;
     }
     return `${GOOGLE_NEWS}?${localeParams(country).toString()}`;
   }
   const queryParts = [term];
   if (siteDomain) queryParts.push(`site:${siteDomain}`);
+  queryParts.push(RECENT);
   const search = localeParams(country);
   search.set('q', queryParts.join(' '));
   return `${GOOGLE_NEWS}/search?${search.toString()}`;
 }
 
-/** Build a Google News search RSS URL for an arbitrary user query. */
+/** Build a Google News search RSS URL for an arbitrary user query, past 7 days only. */
 export function googleNewsSearch(query: string, country: CountryCode): string {
   const params = localeParams(country);
-  params.set('q', query);
+  params.set('q', `${query} ${RECENT}`);
   return `${GOOGLE_NEWS}/search?${params.toString()}`;
 }

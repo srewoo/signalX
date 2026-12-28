@@ -1,15 +1,17 @@
 {
   "manifest_version": 3,
   "name": "SignalX - AI News Summaries",
-  "version": "1.9",
-  "description": "AI-powered news aggregator with instant summaries. Stay on top of the headlines without reading every full article.",
-  "minimum_chrome_version": "114",
+  "version": "1.10",
+  "description": "See which stories the most outlets are covering, compare how they tell them, and get short AI summaries with links to the sources.",
+  "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
     "storage",
     "offscreen",
     "alarms",
-    "notifications"
+    "notifications",
+    "activeTab",
+    "scripting"
   ],
   "optional_host_permissions": [
     "https://*/*"

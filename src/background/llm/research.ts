@@ -7,17 +7,17 @@ import { costFromTokens, estTokens } from './cost';
 import { mapHttpError, mapThrownError } from './errors';
 import { buildGroundedRequest, GROUNDED_PROVIDERS, parseGrounded, SEARCH_FEE_USD } from './grounding';
 import { stripJsonScaffolding } from './parse';
+import { researchCache } from './sessionCache';
 
 /**
  * Opt-in "Research background": one grounded web-search call per click on the
  * providers that host search. Never automatic — every call pays a search fee,
- * which is reserved against the monthly budget up front. Results are memoized
- * per cluster+model for the service-worker lifetime only (no persistence).
+ * which is reserved against the monthly budget up front. Results are kept
+ * for the browser session, so reopening a story does not pay for them again.
  */
 
 const MAX_TOKENS = 900;
 const TIMEOUT_MS = 60_000;
-const memo = new Map<string, Research>();
 
 const SYSTEM =
   'You are a news researcher. Use web search to find background for the story below: the earlier ' +
@@ -43,8 +43,8 @@ export async function generateResearch(
     return err(appError('INTERNAL', 'Web research needs Anthropic, OpenAI, Gemini, or OpenRouter.'));
   }
   const prefs = await getPrefs();
-  const key = `${settings.provider}:${settings.model}:${prefs.summaryLanguage}:${cluster.id}`;
-  const hit = memo.get(key);
+  const key = { clusterId: cluster.id, provider: settings.provider, model: settings.model, language: prefs.summaryLanguage };
+  const hit = await researchCache.read(key);
   if (hit) return ok({ ...hit, cached: true, estCostUsd: 0 });
 
   const language = prefs.summaryLanguage === 'auto' ? '' : ` Write the answer in ${prefs.summaryLanguage}.`;
@@ -77,7 +77,7 @@ export async function generateResearch(
       estCostUsd: estUsd,
       cached: false,
     };
-    memo.set(key, research);
+    await researchCache.write(key, research);
     return ok(research);
   } catch (e) {
     return err(mapThrownError(e));

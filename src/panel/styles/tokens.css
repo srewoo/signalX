@@ -1,0 +1,43 @@
+/* Design tokens, shared by the panel and the static Help / Privacy pages.
+
+   Colour: midnight navy and signal green come from the extension icon.
+   Type:   five sizes only. 12 meta, 14 body, 16 headings, 20 lead, 48 the number.
+   Space:  8-point grid, with 4 as the half step between a label and its value.
+   Radius: 4 small controls, 8 surfaces, 16 the bottom sheet. */
+
+:root {
+  color-scheme: light;
+  --bg: #f4f6f8; --surface: #fff; --ink: #0e1626; --ink-2: #46526a; --ink-3: #5c687d;
+  --line: #dce2ea; --control: #7c889b; --accent: #0a6b5e; --accent-soft: #dff2ed;
+  --green: #17693a; --green-soft: #e4f3e9; --red: #b3261e; --red-soft: #fbe9e7;
+  --amber: #875000; --amber-soft: #fdf3dc;
+
+  /* The lead story is always night, in both themes. */
+  --night: #0b1322; --night-ink: #f3f7fb; --night-ink-2: #c3cddd;
+  --glow-green: 23 166 127; --glow-blue: 31 111 208;
+
+  --t-meta: 12px; --t-body: 14px; --t-head: 16px; --t-lead: 20px; --t-number: 48px;
+  --s-half: 4px; --s-1: 8px; --s-2: 16px; --s-3: 24px; --s-4: 32px;
+  --r-control: 4px; --r-surface: 8px; --r-sheet: 16px;
+  --font: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Dark tokens shared by the system-default media query and the manual override. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0e1420; --surface: #161e2d; --ink: #e6ebf3; --ink-2: #aab5c7; --ink-3: #8e9bb0;
+    --line: #28334a; --control: #6f7d95; --accent: #55d3b0; --accent-soft: #12352f;
+    --green: #81c995; --green-soft: #1a2e24; --red: #f4978f; --red-soft: #3a2023;
+    --amber: #f3cb6b; --amber-soft: #332a15; --night: #111c33;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1420; --surface: #161e2d; --ink: #e6ebf3; --ink-2: #aab5c7; --ink-3: #8e9bb0;
+  --line: #28334a; --control: #6f7d95; --accent: #55d3b0; --accent-soft: #12352f;
+  --green: #81c995; --green-soft: #1a2e24; --red: #f4978f; --red-soft: #3a2023;
+  --amber: #f3cb6b; --amber-soft: #332a15; --night: #111c33;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }

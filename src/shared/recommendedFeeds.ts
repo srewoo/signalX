@@ -26,7 +26,7 @@ export const RECOMMENDED_FEEDS: readonly RecommendedFeed[] = [
   { id: 'google-ai', name: 'Google AI Blog', url: 'https://blog.google/technology/ai/rss/', tags: ['ai', 'google', 'research', 'llm'] },
   { id: 'deepmind', name: 'Google DeepMind', url: 'https://deepmind.google/blog/rss.xml', tags: ['ai', 'research', 'science'] },
   { id: 'huggingface', name: 'Hugging Face Blog', url: 'https://huggingface.co/blog/feed.xml', tags: ['ai', 'machine learning', 'open source', 'llm'] },
-  { id: 'mit-ai', name: 'MIT Technology Review — AI', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed', tags: ['ai', 'policy', 'research', 'tech news'] },
+  { id: 'mit-ai', name: 'MIT Technology Review: AI', url: 'https://www.technologyreview.com/topic/artificial-intelligence/feed', tags: ['ai', 'policy', 'research', 'tech news'] },
   { id: 'importai', name: 'Import AI', url: 'https://importai.substack.com/feed', tags: ['ai', 'research', 'policy', 'newsletter'] },
   // Security
   { id: 'krebs', name: 'Krebs on Security', url: 'https://krebsonsecurity.com/feed/', tags: ['security', 'cybercrime', 'privacy'] },

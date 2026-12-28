@@ -1,9 +1,10 @@
-import type { OverviewMode, ProviderId, StoryCluster, SummaryType } from '../../shared/contracts';
+import type { CitedSource, FeedbackReason, OverviewMode, StoryCluster, SummaryType } from '../../shared/contracts';
+import { articlePrompt, clip, DEFAULT_LIMITS, type ArticleBodies, type PromptLimits } from './articles';
 import { PROFILES, type Profile } from './profiles';
 
 /** Versioned prompt builders. Bump PROMPT_VERSION on any wording/schema change. */
 
-export const PROMPT_VERSION = 'v5';
+export const PROMPT_VERSION = 'v6';
 
 // Article titles/snippets come from untrusted RSS feeds and may contain text
 // crafted to hijack the model ("ignore previous instructions…"). We fence the
@@ -51,96 +52,6 @@ const FOCUS: Record<SummaryType, string> = {
     'self-contained facts). Keep the prose sections brief.',
 };
 
-/** Empty map = snippet-only mode (deep fetch off/unavailable). */
-export type ArticleBodies = ReadonlyMap<string, string>;
-
-const NO_BODIES: ArticleBodies = new Map();
-
-/**
- * Per-provider prompt size budget. Cloud models get the full prompt; Chrome's
- * on-device Nano has a context window measured in a few thousand tokens, so it
- * gets fewer articles, clipped snippets, short excerpts, and a hard ceiling on
- * the fenced block. Degrading here (rather than letting the provider reject the
- * prompt) keeps every feature working on the free model, just with less input.
- */
-export interface PromptLimits {
-  readonly maxArticles: number;
-  readonly maxSnippetChars: number;
-  readonly maxExcerptChars: number;
-  /** Hard ceiling on the fenced article block, in characters (~chars/4 tokens). */
-  readonly maxBlockChars: number;
-  readonly maxClusters: number;
-}
-
-export const DEFAULT_LIMITS: PromptLimits = {
-  maxArticles: 12,
-  maxSnippetChars: Number.POSITIVE_INFINITY,
-  maxExcerptChars: Number.POSITIVE_INFINITY,
-  maxBlockChars: Number.POSITIVE_INFINITY,
-  maxClusters: 8,
-};
-
-/**
- * ~5k chars ≈ 1.2k tokens of article data, leaving room for the system prompt,
- * the JSON schema, and the model's own output inside Nano's window.
- */
-export const NANO_LIMITS: PromptLimits = {
-  maxArticles: 5,
-  maxSnippetChars: 220,
-  maxExcerptChars: 500,
-  maxBlockChars: 5_000,
-  maxClusters: 4,
-};
-
-export function limitsFor(provider: ProviderId): PromptLimits {
-  return provider === 'nano' ? NANO_LIMITS : DEFAULT_LIMITS;
-}
-
-function clip(text: string, max: number): string {
-  if (text.length <= max) return text;
-  return max <= 1 ? '' : `${text.slice(0, max - 1)}…`;
-}
-
-function renderArticles(
-  cluster: StoryCluster,
-  bodies: ArticleBodies,
-  limits: PromptLimits,
-  count: number,
-  withExcerpts: boolean,
-): string {
-  return cluster.articles
-    .slice(0, count)
-    .map((a, i) => {
-      const snippet = a.snippet ? ` — ${clip(a.snippet, limits.maxSnippetChars)}` : '';
-      const body = withExcerpts ? bodies.get(a.id) : undefined;
-      const excerpt = body ? `\n    EXCERPT: ${clip(body, limits.maxExcerptChars)}` : '';
-      return `[${i + 1}] (${a.sourceName}) ${a.title}${snippet}${excerpt}`;
-    })
-    .join('\n');
-}
-
-/**
- * Render the article block within the provider's budget. Degrades in the order
- * that costs the least information: clip snippets/excerpts, then drop excerpts
- * entirely, then drop trailing articles — always keeping at least one.
- */
-export function articleBlock(
-  cluster: StoryCluster,
-  bodies: ArticleBodies = NO_BODIES,
-  limits: PromptLimits = DEFAULT_LIMITS,
-): string {
-  let count = Math.min(cluster.articles.length, limits.maxArticles);
-  let block = renderArticles(cluster, bodies, limits, count, true);
-  if (block.length <= limits.maxBlockChars) return block;
-
-  block = renderArticles(cluster, bodies, limits, count, false); // drop excerpts
-  while (block.length > limits.maxBlockChars && count > 1) {
-    count -= 1;
-    block = renderArticles(cluster, bodies, limits, count, false);
-  }
-  return block;
-}
-
 /** Output-language instruction; 'auto' = English (no instruction). */
 function languageLine(language: string | undefined): string {
   if (!language || language === 'auto') return '';
@@ -156,6 +67,21 @@ export interface PromptContext {
   readonly mode?: OverviewMode;
   /** Summary prompts only; defaults to the general profile. */
   readonly profile?: Profile;
+  /** Summary prompts only: complaints the reader has repeated. */
+  readonly adjustments?: readonly FeedbackReason[];
+}
+
+const ADJUSTMENTS: Record<FeedbackReason, string> = {
+  'too-long': 'The reader finds these summaries too long: use about a third fewer words than asked above and drop minor points. ',
+  'missing-detail': 'The reader finds these summaries thin: include more names, numbers and dates that the articles state. ',
+  inaccurate: 'The reader has reported mistakes: include only what an article states outright, and leave out anything you are unsure of. ',
+};
+
+/** Pointless with one article, where every citation would be the same. */
+function citationRule(count: number, fields: string): string {
+  if (count < 2) return '';
+  return `End each sentence or item in ${fields} with the numbers of the articles that support it, ` +
+    `in square brackets, such as [1] or [2][3]. Use only the article numbers given (1 to ${count}). `;
 }
 
 const SUMMARY_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, matching exactly:
@@ -176,27 +102,34 @@ export interface PromptBundle {
   readonly user: string;
 }
 
+export interface CitedPrompt extends PromptBundle {
+  readonly sources: readonly CitedSource[];
+}
+
 /** Build the summary prompt for a cluster and summary type. */
 export function buildSummaryPrompt(
   cluster: StoryCluster,
   type: SummaryType,
   ctx: PromptContext = {},
-): PromptBundle {
+): CitedPrompt {
   const profile = ctx.profile ?? PROFILES.general;
+  const { block, sources } = articlePrompt(cluster, ctx.bodies, ctx.limits);
   const system =
     'You are a precise news editor. You synthesize multiple articles about one story into ' +
     'a neutral, source-aware summary. Never invent facts not present in the inputs. ' +
     'Articles may include an EXCERPT line with body text — prefer excerpt facts over ' +
     'headline inference; excerpts may be partial. ' +
     EDITORIAL_RULES +
+    citationRule(sources.length, '"whatHappened", "keyEvents", "importantQuotes", "whatHappensNext" and "keyFacts"') +
     UNTRUSTED_NOTICE +
     SUMMARY_SCHEMA +
     ` Importance rubric: ${profile.analysis}` +
     languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles:\n${fence(articleBlock(cluster, ctx.bodies, ctx.limits))}\n\n` +
-    `${FOCUS[type]}${profile.enrichment ? `\n${profile.enrichment}` : ''}\nProduce the JSON object now.`;
-  return { system, user };
+    `Story: ${cluster.headline}\n\nArticles:\n${fence(block)}\n\n` +
+    `${FOCUS[type]}${profile.enrichment ? `\n${profile.enrichment}` : ''}\n` +
+    `${(ctx.adjustments ?? []).map((a) => ADJUSTMENTS[a]).join('')}Produce the JSON object now.`;
+  return { system, user, sources };
 }
 
 const COMPARE_SCHEMA = `Return ONLY valid JSON, no prose, no markdown fences, matching exactly:
@@ -230,7 +163,11 @@ export function buildOverviewPrompt(
   clusters: readonly StoryCluster[],
   ctx: PromptContext = {},
 ): PromptBundle {
-  const task = ctx.mode === 'latest'
+  const length = ctx.mode === 'briefing' ? '4-6 sentence' : '2-3 sentence';
+  const task = ctx.mode === 'briefing'
+    ? `write a neutral ${length} plain-text briefing on the day's main stories: one sentence per ` +
+      'story, the most significant first, naming who did what. '
+    : ctx.mode === 'latest'
     ? 'write a neutral 2-3 sentence plain-text brief of what is NEW in this developing ' +
       'situation, leading with the most significant change. These clusters are only the ' +
       'stories that arrived since the reader last checked. '
@@ -245,21 +182,23 @@ export function buildOverviewPrompt(
     languageLine(ctx.language);
   const user =
     `Search query: ${query}\n\nTop story clusters:\n${fence(overviewClusterBlock(clusters, ctx.limits))}\n\n` +
-    'Write the 2-3 sentence overview now as plain prose.';
+    `Write the ${length} overview now as plain prose.`;
   return { system, user };
 }
 
 /** Build the source-comparison prompt for a cluster. */
-export function buildComparePrompt(cluster: StoryCluster, ctx: PromptContext = {}): PromptBundle {
+export function buildComparePrompt(cluster: StoryCluster, ctx: PromptContext = {}): CitedPrompt {
+  const { block, sources } = articlePrompt(cluster, ctx.bodies, ctx.limits);
   const system =
     'You are a media analyst. You compare how different publishers cover the same story, ' +
     'identifying shared facts, each outlet\'s angle, and notable coverage differences. ' +
     'Base everything strictly on the provided articles. ' +
+    citationRule(sources.length, '"commonFacts" and "coverageDifferences"') +
     UNTRUSTED_NOTICE +
     COMPARE_SCHEMA +
     languageLine(ctx.language);
   const user =
-    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(articleBlock(cluster, ctx.bodies, ctx.limits))}\n\n` +
+    `Story: ${cluster.headline}\n\nArticles by source:\n${fence(block)}\n\n` +
     'Produce one perspective entry per distinct source present. Produce the JSON now.';
-  return { system, user };
+  return { system, user, sources };
 }

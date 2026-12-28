@@ -1,3 +1,4 @@
+import { stripCitations } from '../shared/citations';
 import type { StreamEvent, StreamStart } from '../shared/contracts';
 import { appError } from './result';
 import { resolveCluster } from './feeds/cache';
@@ -40,9 +41,10 @@ async function runStream(
     start.summaryType,
     provider,
     (text) => {
-      post(port, { type: 'delta', section: 'whatHappened', text });
+      post(port, { type: 'delta', section: 'whatHappened', text: withoutMarkers(text) });
     },
     signal,
+    start.fresh,
   );
   // The user disconnected mid-flight: don't post to a dead port and don't treat
   // the abort as a user-facing error.
@@ -50,6 +52,9 @@ async function runStream(
   if (res.ok) post(port, { type: 'done', summary: res.value });
   else post(port, { type: 'error', error: res.error });
 }
+
+/** Citations become links once the summary is complete; until then hide them, half-written ones too. */
+const withoutMarkers = (text: string): string => stripCitations(text).replace(/\s*\[[\d,\s]*$/, '');
 
 /** Wire a freshly connected summary-stream port to the generation pipeline. */
 export function attachStreamPort(port: chrome.runtime.Port): void {

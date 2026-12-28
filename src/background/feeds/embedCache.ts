@@ -21,7 +21,7 @@ const CACHE_MAX_ENTRIES = 800;
 /** 4 decimals ≈ 1e-4 precision: irrelevant to cosine ranking, 2x smaller JSON. */
 const ROUND = 10_000;
 
-const cacheSchema = z.record(z.array(z.number()));
+const cacheSchema = z.record(z.string(), z.array(z.number()));
 
 async function readCache(): Promise<Record<string, number[]>> {
   const raw = await readRaw(session(), CACHE_KEY);

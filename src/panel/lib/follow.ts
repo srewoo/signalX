@@ -1,9 +1,14 @@
-import type { Preferences } from '../../shared/contracts';
+import { MAX_FOLLOWED_TOPICS, type Preferences } from '../../shared/contracts';
 import { send } from './messaging';
 
-/** Followed-topics helpers (Preferences.followedTopics, cap 10). */
+/** Followed-topics helpers (Preferences.followedTopics). */
 
-export const MAX_FOLLOWED = 10;
+export const FOLLOW_CAP_MESSAGE =
+  `You already follow ${MAX_FOLLOWED_TOPICS} topics, the most SignalX can check. Remove one in Settings first.`;
+
+export type FollowResult =
+  | { readonly ok: true; readonly followed: boolean }
+  | { readonly ok: false; readonly message: string };
 
 export function isFollowed(prefs: Preferences, topic: string): boolean {
   const t = topic.trim().toLowerCase();
@@ -11,23 +16,21 @@ export function isFollowed(prefs: Preferences, topic: string): boolean {
 }
 
 /**
- * Toggle follow state for a topic and persist. Returns the updated prefs, or
- * the input prefs unchanged when at the cap or persistence failed. The toggle
- * is computed from FRESHLY read prefs — the caller's copy may be stale (e.g.
- * topics added in Personalize since this view rendered).
+ * Follow or unfollow a topic. Works from freshly read prefs, because topics may
+ * have changed elsewhere since the caller rendered.
  */
-export async function toggleFollow(stale: Preferences, topic: string): Promise<Preferences> {
+export async function toggleFollow(topic: string): Promise<FollowResult> {
   const t = topic.trim();
-  if (!t) return stale;
-  const fresh = await send({ type: 'settings/getPrefs' });
-  const prefs = fresh.ok ? fresh.value : stale;
-  let next: readonly string[];
-  if (isFollowed(prefs, t)) {
-    next = prefs.followedTopics.filter((f) => f.toLowerCase() !== t.toLowerCase());
-  } else {
-    if (prefs.followedTopics.length >= MAX_FOLLOWED) return prefs;
-    next = [...prefs.followedTopics, t];
+  const current = await send({ type: 'settings/getPrefs' });
+  if (!current.ok) return { ok: false, message: current.error.message };
+  const prefs = current.value;
+  const followed = isFollowed(prefs, t);
+  if (!followed && prefs.followedTopics.length >= MAX_FOLLOWED_TOPICS) {
+    return { ok: false, message: FOLLOW_CAP_MESSAGE };
   }
-  const res = await send({ type: 'settings/patchPrefs', patch: { followedTopics: next } });
-  return res.ok ? res.value : prefs;
+  const followedTopics = followed
+    ? prefs.followedTopics.filter((f) => f.toLowerCase() !== t.toLowerCase())
+    : [...prefs.followedTopics, t];
+  const res = await send({ type: 'settings/patchPrefs', patch: { followedTopics } });
+  return res.ok ? { ok: true, followed: !followed } : { ok: false, message: res.error.message };
 }

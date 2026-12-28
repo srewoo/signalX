@@ -16,7 +16,7 @@ const entrySchema = z.object({
   model: z.string(),
   at: z.string(),
 });
-const mapSchema = z.record(entrySchema);
+const mapSchema = z.record(z.string(), entrySchema);
 
 export interface OverviewCacheHit {
   readonly overview: string;

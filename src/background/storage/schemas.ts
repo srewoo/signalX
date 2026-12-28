@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import { COUNTRY_CODES, DEFAULT_PREFS, MAX_FOLLOWED_TOPICS, MAX_MUTED } from '../../shared/contracts';
 
-const profileEnum = z.enum(['general', 'tech-news', 'tech-blog', 'ai-creator', 'finance-news']);
+export const countrySchema = z.enum(COUNTRY_CODES);
+export const profileSchema = z.enum(['general', 'tech-news', 'tech-blog', 'ai-creator', 'finance-news']);
 
 /** Zod schemas validating everything we read back out of chrome.storage. */
 
@@ -39,14 +41,19 @@ export const monthlyUsageSchema = z.object({
 
 // New preference fields default so prefs stored by older versions still parse.
 export const preferencesSchema = z.object({
-  country: z.enum(['IN', 'US', 'GB', 'AU', 'SG', 'AE', 'GLOBAL']),
+  country: countrySchema,
   defaultSummaryType: z.enum(['short', 'detailed', 'keyfacts']),
   theme: z.enum(['auto', 'light', 'dark']),
   monthlyBudgetUsd: z.number().min(0).default(0),
   summaryLanguage: z.string().min(1).default('auto'),
-  followedTopics: z.array(z.string()).max(10).readonly().default([]),
+  followedTopics: z.array(z.string()).max(MAX_FOLLOWED_TOPICS).readonly().default([]),
   digestEnabled: z.boolean().default(false),
-  summaryProfile: profileEnum.or(z.literal('auto')).default('auto'),
+  summaryProfile: profileSchema.or(z.literal('auto')).default('auto'),
+  mutedOutlets: z.array(z.string()).max(MAX_MUTED).readonly().default([]),
+  mutedTopics: z.array(z.string()).max(MAX_MUTED).readonly().default([]),
+  hideRead: z.boolean().default(DEFAULT_PREFS.hideRead),
+  briefingEnabled: z.boolean().default(DEFAULT_PREFS.briefingEnabled),
+  briefingHour: z.number().int().min(0).max(23).default(DEFAULT_PREFS.briefingHour),
 });
 
 export const folderSchema = z.object({
@@ -54,7 +61,7 @@ export const folderSchema = z.object({
   name: z.string().min(1),
 });
 
-const articleSchema = z.object({
+export const articleSchema = z.object({
   id: z.string(),
   title: z.string(),
   url: z.string(),
@@ -62,6 +69,19 @@ const articleSchema = z.object({
   sourceName: z.string(),
   publishedAt: z.string(),
   snippet: z.string().optional(),
+});
+
+export const clusterSchema = z.object({
+  id: z.string(),
+  headline: z.string(),
+  articles: z.array(articleSchema),
+  newestAt: z.string(),
+});
+
+export const citedSourceSchema = z.object({
+  title: z.string(),
+  url: z.string(),
+  sourceName: z.string(),
 });
 
 const summarySectionsSchema = z.object({
@@ -78,7 +98,8 @@ const summarySchema = z.object({
   clusterId: z.string(),
   type: z.enum(['short', 'detailed', 'keyfacts']),
   sections: summarySectionsSchema,
-  profile: profileEnum.optional(),
+  profile: profileSchema.optional(),
+  sources: z.array(citedSourceSchema).readonly().optional(),
   model: z.string(),
   latencyMs: z.number(),
   estCostUsd: z.number(),
@@ -106,11 +127,14 @@ export const savedItemSchema = z.discriminatedUnion('kind', [
 
 export const cachedSummarySchema = summarySchema;
 
+export const feedbackReasonSchema = z.enum(['too-long', 'missing-detail', 'inaccurate']);
+
 export const feedbackEntrySchema = z.object({
   clusterId: z.string(),
   target: z.enum(['summary', 'comparison']),
   // Present for 'summary' feedback, absent for 'comparison'.
   summaryType: z.enum(['short', 'detailed', 'keyfacts']).optional(),
   verdict: z.enum(['up', 'down']),
+  reason: feedbackReasonSchema.optional(),
   at: z.string(),
 });
